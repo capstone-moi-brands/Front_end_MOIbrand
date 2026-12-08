@@ -1,0 +1,205 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --font-serif: 'Playfair Display', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #0b0e08;
+    color: #ffffff;
+    overflow-x: hidden;
+  }
+}
+
+.font-serif-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-sans-ui {
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* Watermark typography matching reference mockups */
+.watermark-text {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(3.8rem, 11.8vw, 11.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+  color: rgba(255, 255, 255, 0.13);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Primary Amber Liquid Glass Button */
+.btn-orange {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    rgba(246, 158, 62, 0.78) 0%,
+    rgba(226, 118, 28, 0.62) 100%
+  );
+  backdrop-filter: blur(16px) saturate(165%);
+  -webkit-backdrop-filter: blur(16px) saturate(165%);
+  border: 1px solid rgba(255, 214, 168, 0.45);
+  box-shadow:
+    0 10px 28px rgba(232, 130, 38, 0.32),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.55),
+    inset 0 -2px 8px rgba(135, 52, 6, 0.42);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, filter 0.25s ease, border-color 0.25s ease;
+}
+
+.btn-orange::before,
+.btn-glass::before,
+.product-thumb::before {
+  content: '';
+  position: absolute;
+  top: -50%;
+  left: -85%;
+  width: 60%;
+  height: 200%;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.28) 50%,
+    transparent 100%
+  );
+  transform: rotate(18deg);
+  transition: left 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+  pointer-events: none;
+}
+
+.btn-orange:hover::before,
+.btn-glass:hover::before,
+.product-thumb:hover::before {
+  left: 135%;
+}
+
+.btn-orange:hover {
+  transform: translateY(-2px);
+  border-color: rgba(255, 228, 194, 0.68);
+  box-shadow:
+    0 14px 34px rgba(232, 130, 38, 0.48),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.68),
+    inset 0 -2px 8px rgba(135, 52, 6, 0.45);
+  filter: brightness(1.06);
+}
+
+.btn-orange:active {
+  transform: translateY(0) scale(0.98);
+}
+
+/* Secondary Frosted Liquid Glass Button */
+.btn-glass {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.14) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  backdrop-filter: blur(16px) saturate(155%);
+  -webkit-backdrop-filter: blur(16px) saturate(155%);
+  border: 1px solid rgba(255, 255, 255, 0.24);
+  box-shadow:
+    0 6px 20px rgba(0, 0, 0, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.4),
+    inset 0 -1.5px 5px rgba(0, 0, 0, 0.25);
+  transition: transform 0.25s ease, box-shadow 0.25s ease, border-color 0.25s ease, background 0.25s ease;
+}
+
+.btn-glass:hover {
+  transform: translateY(-1px);
+  border-color: rgba(255, 255, 255, 0.42);
+  background: linear-gradient(
+    135deg,
+    rgba(255, 255, 255, 0.2) 0%,
+    rgba(255, 255, 255, 0.08) 100%
+  );
+  box-shadow:
+    0 10px 26px rgba(0, 0, 0, 0.36),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.55),
+    inset 0 -1.5px 5px rgba(0, 0, 0, 0.25);
+}
+
+.btn-glass:active {
+  transform: translateY(0) scale(0.97);
+}
+
+/* Thumbnail card with liquid glass refraction */
+.product-thumb {
+  position: relative;
+  overflow: hidden;
+  border-radius: 14px;
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.1) 0%,
+    rgba(255, 255, 255, 0.03) 100%
+  );
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1.5px solid rgba(255, 255, 255, 0.2);
+  box-shadow:
+    0 8px 22px rgba(0, 0, 0, 0.28),
+    inset 0 1px 1px rgba(255, 255, 255, 0.32);
+  transition: border-color 0.3s ease, box-shadow 0.3s ease, background 0.3s ease, transform 0.3s ease;
+}
+
+.product-thumb:hover {
+  border-color: rgba(235, 148, 62, 0.65);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.15) 0%,
+    rgba(255, 255, 255, 0.05) 100%
+  );
+  transform: translateY(-3px);
+}
+
+.product-thumb.active {
+  border-color: rgba(246, 174, 92, 0.9);
+  background: linear-gradient(
+    145deg,
+    rgba(255, 224, 185, 0.18) 0%,
+    rgba(232, 138, 46, 0.08) 100%
+  );
+  box-shadow:
+    0 0 26px rgba(239, 156, 68, 0.48),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.45),
+    inset 0 0 14px rgba(239, 156, 68, 0.22);
+}
+
+/* Subtle gold mist shimmer */
+@keyframes mist-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+    opacity: 0.45;
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.08);
+    opacity: 0.72;
+  }
+}
+
+.animate-mist {
+  animation: mist-drift 7s ease-in-out infinite;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0e08;
+}
+::-webkit-scrollbar-thumb {
+  background: #3d2c1b;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #6e4926;
+}

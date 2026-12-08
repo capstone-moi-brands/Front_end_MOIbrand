@@ -1,0 +1,366 @@
+import { useState } from 'react';
+import { motion } from 'framer-motion';
+import { FiSave, FiX } from 'react-icons/fi';
+import {
+  BRAND_OPTIONS,
+  DEPARTMENT_OPTIONS,
+  getBrandMeta,
+  getTodayISO,
+  syncVacancyFields,
+} from '../../data/jobs';
+import { GLASS_CARD_STYLE, V57_EASE } from './hrdTheme';
+
+function HRDVacancyModal({ initialJob, onClose, onSave }) {
+  const isEditing = Boolean(initialJob);
+  const todayISO = getTodayISO();
+
+  const [roleTitle, setRoleTitle] = useState(initialJob?.roleTitle || '');
+  const [brandName, setBrandName] = useState(initialJob?.name || 'Salad MOI');
+  const [department, setDepartment] = useState(
+    initialJob?.department || DEPARTMENT_OPTIONS[0]
+  );
+  const [workType, setWorkType] = useState(initialJob?.workType || 'Full time');
+  const [address, setAddress] = useState(
+    initialJob?.address || 'Jl. Gayamsari, Kec. Gayamsari, Kota Semarang, Jawa Tengah'
+  );
+  const [priority, setPriority] = useState(initialJob?.priority || 'new');
+  const [totalSlot, setTotalSlot] = useState(initialJob?.totalSlot ?? 3);
+  const [filledSlot, setFilledSlot] = useState(initialJob?.filledSlot ?? 0);
+  const [openDateISO, setOpenDateISO] = useState(initialJob?.openDateISO || todayISO);
+  const [deadlineISO, setDeadlineISO] = useState(initialJob?.deadlineISO || '2026-12-31');
+  const [autoCloseByDeadline, setAutoCloseByDeadline] = useState(
+    initialJob?.autoCloseByDeadline ?? true
+  );
+  const [isOpen, setIsOpen] = useState(initialJob?.isOpen ?? true);
+  const [descriptionText, setDescriptionText] = useState(
+    initialJob?.jobDescription?.join('\n') ||
+      'Menjalankan standar operasional MOI Fresh secara konsisten.\nMenjaga kualitas produk dan pelayanan pelanggan.'
+  );
+  const [specText, setSpecText] = useState(
+    initialJob?.specifications?.join('\n') ||
+      'Pendidikan minimal SMA/SMK sederajat.\nJujur, teliti, dan siap bekerja dalam tim.'
+  );
+  const [error, setError] = useState('');
+
+  const handleSubmit = (e) => {
+    e.preventDefault();
+    if (!roleTitle.trim()) {
+      setError('Nama posisi wajib diisi.');
+      return;
+    }
+
+    const safeTotal = Math.max(1, Number(totalSlot) || 1);
+    const safeFilled = Math.min(safeTotal, Math.max(0, Number(filledSlot) || 0));
+    const brandMeta = getBrandMeta(brandName);
+
+    const jobDescription = descriptionText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+    const specifications = specText
+      .split('\n')
+      .map((line) => line.trim())
+      .filter(Boolean);
+
+    const nextJob = syncVacancyFields({
+      ...(initialJob || {}),
+      id: initialJob?.id || `job-${Date.now()}`,
+      name: brandName,
+      roleTitle: roleTitle.trim(),
+      logo: brandMeta.logo,
+      accent: brandMeta.accent,
+      borderGlow: brandMeta.borderGlow,
+      company: initialJob?.company || 'PT Tangga Hijau Kreasi',
+      department: department.trim() || DEPARTMENT_OPTIONS[0],
+      workType: workType.trim() || 'Full time',
+      address: address.trim() || 'Semarang, Jawa Tengah',
+      priority,
+      totalSlot: safeTotal,
+      filledSlot: safeFilled,
+      remainingSlot: Math.max(0, safeTotal - safeFilled),
+      openDateISO,
+      deadlineISO,
+      autoCloseByDeadline,
+      isOpen: safeFilled >= safeTotal ? false : isOpen,
+      postedAt: initialJob?.postedAt || 'Baru ditambahkan HRD',
+      applicantNote:
+        safeFilled >= safeTotal
+          ? 'Kuota terpenuhi'
+          : safeTotal - safeFilled === 1
+            ? 'Sisa 1 slot terakhir'
+            : 'Lowongan aktif',
+      skills: initialJob?.skills || ['Komunikasi', 'Kerja Tim', 'Standar SOP MOI'],
+      jobDescription:
+        jobDescription.length > 0
+          ? jobDescription
+          : ['Menjalankan tugas operasional sesuai SOP MOI Fresh.'],
+      specifications:
+        specifications.length > 0
+          ? specifications
+          : ['Pendidikan minimal SMA/SMK sederajat.'],
+      questionsPreview: initialJob?.questionsPreview || [
+        'Berapa gaji bulanan yang kamu inginkan?',
+        'Kualifikasi pendidikan mana yang kamu miliki?',
+        'Apakah kamu bersedia bekerja shift atau bepergian saat dibutuhkan?',
+      ],
+      companyIndustry: initialJob?.companyIndustry || 'Food & Beverage · MOI Fresh Group',
+      companySize: initialJob?.companySize || '50–200 karyawan',
+    });
+
+    onSave(nextJob, isEditing);
+  };
+
+  return (
+    <div
+      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 overflow-y-auto"
+      onClick={onClose}
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.94, y: 14, filter: 'blur(10px)' }}
+        animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
+        exit={{ opacity: 0, scale: 0.94, y: 10, filter: 'blur(10px)' }}
+        transition={{ duration: 0.25, ease: V57_EASE }}
+        style={GLASS_CARD_STYLE}
+        className="w-full max-w-2xl rounded-3xl border border-white/20 p-5 sm:p-6 text-white my-auto max-h-[90vh] overflow-y-auto"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-start justify-between gap-3 pb-4 border-b border-white/10">
+          <div>
+            <span className="text-[10.5px] uppercase tracking-[0.2em] text-[#ef9c44] font-semibold">
+              Pengaturan Posisi &amp; Kuota
+            </span>
+            <h3 className="font-serif-display text-xl font-semibold text-white mt-0.5">
+              {isEditing ? 'Edit Detail Lowongan' : 'Tambah Lowongan Kerja Baru'}
+            </h3>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="Tutup modal"
+            className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-white/[0.16] border border-white/15 flex items-center justify-center text-white/80 cursor-pointer"
+          >
+            <FiX size={15} />
+          </button>
+        </div>
+
+        <form onSubmit={handleSubmit} className="space-y-4 pt-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Nama Posisi / Jabatan *
+              </label>
+              <input
+                type="text"
+                value={roleTitle}
+                onChange={(e) => setRoleTitle(e.target.value)}
+                placeholder="Contoh: Outlet Crew — Kasir & Beverage"
+                className="w-full px-3.5 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs sm:text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Brand / Unit
+              </label>
+              <select
+                value={brandName}
+                onChange={(e) => setBrandName(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              >
+                {BRAND_OPTIONS.map((b) => (
+                  <option key={b.name} value={b.name}>
+                    {b.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Divisi / Departemen
+              </label>
+              <select
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              >
+                {DEPARTMENT_OPTIONS.map((d) => (
+                  <option key={d} value={d}>
+                    {d}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Kuota Dibuka (Total Posisi)
+              </label>
+              <input
+                type="number"
+                min={1}
+                max={99}
+                value={totalSlot}
+                onChange={(e) => {
+                  const nextTotal = Math.max(1, Number(e.target.value) || 1);
+                  setTotalSlot(nextTotal);
+                  if (filledSlot > nextTotal) setFilledSlot(nextTotal);
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Sudah Terisi Saat Ini
+              </label>
+              <input
+                type="number"
+                min={0}
+                max={totalSlot}
+                value={filledSlot}
+                onChange={(e) => {
+                  const val = Math.max(0, Math.min(totalSlot, Number(e.target.value) || 0));
+                  setFilledSlot(val);
+                }}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              />
+              <p className="text-[10px] text-[#9be276] mt-1">
+                Sisa slot tersedia: {Math.max(0, totalSlot - filledSlot)} dari {totalSlot}
+              </p>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Mulai Buka Pendaftaran
+              </label>
+              <input
+                type="date"
+                value={openDateISO}
+                onChange={(e) => setOpenDateISO(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white [color-scheme:dark] focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Tanggal Tutup Lowongan
+              </label>
+              <input
+                type="date"
+                value={deadlineISO}
+                onChange={(e) => setDeadlineISO(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white [color-scheme:dark] focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">Prioritas</label>
+              <select
+                value={priority}
+                onChange={(e) => setPriority(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              >
+                <option value="urgent">🔥 Sangat Dibutuhkan</option>
+                <option value="closing">⏳ Segera Tutup</option>
+                <option value="new">✨ Baru Dibuka</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">Tipe Kerja</label>
+              <input
+                type="text"
+                value={workType}
+                onChange={(e) => setWorkType(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div className="sm:col-span-2">
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Lokasi Penempatan
+              </label>
+              <input
+                type="text"
+                value={address}
+                onChange={(e) => setAddress(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div className="sm:col-span-2 flex flex-wrap items-center gap-4 pt-1">
+              <label className="inline-flex items-center gap-2 text-xs text-white/85 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isOpen}
+                  onChange={(e) => setIsOpen(e.target.checked)}
+                  className="accent-[#6fb34c] w-4 h-4"
+                />
+                Tampilkan sebagai lowongan dibuka
+              </label>
+              <label className="inline-flex items-center gap-2 text-xs text-white/85 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={autoCloseByDeadline}
+                  onChange={(e) => setAutoCloseByDeadline(e.target.checked)}
+                  className="accent-[#ef9c44] w-4 h-4"
+                />
+                Tutup otomatis jika melewati tanggal tutup
+              </label>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Deskripsi Tugas (1 poin per baris)
+              </label>
+              <textarea
+                rows={3}
+                value={descriptionText}
+                onChange={(e) => setDescriptionText(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Kualifikasi (1 poin per baris)
+              </label>
+              <textarea
+                rows={3}
+                value={specText}
+                onChange={(e) => setSpecText(e.target.value)}
+                className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
+              />
+            </div>
+          </div>
+
+          {error && (
+            <p className="text-xs text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-3 py-2">
+              {error}
+            </p>
+          )}
+
+          <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-white/10">
+            <button
+              type="button"
+              onClick={onClose}
+              className="btn-glass px-4 py-2 rounded-full text-xs font-medium text-white cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              className="btn-orange inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-semibold text-white cursor-pointer"
+            >
+              <FiSave size={13} />
+              {isEditing ? 'Simpan Perubahan' : 'Publikasikan Lowongan'}
+            </button>
+          </div>
+        </form>
+      </motion.div>
+    </div>
+  );
+}
+
+export default HRDVacancyModal;
