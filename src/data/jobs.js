@@ -64,6 +64,16 @@ export function isHrdEmail(email) {
   return String(email || '').trim().toLowerCase().endsWith('@hrdmoi.com');
 }
 
+// Sumber utama pengecekan akses HR: baca `role` dari respons backend
+// (POST /api/auth/login & GET /api/auth/user). Fallback ke domain email
+// hanya bila field `role` kosong/tidak tersedia.
+export function isHrdUser(user) {
+  const role = String(user?.role || '').trim().toUpperCase();
+  if (['HR', 'HRD'].includes(role)) return true;
+  if (!role) return isHrdEmail(user?.email);
+  return false;
+}
+
 const MONTH_SHORT_ID = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
 const MONTH_PARSE_MAP = {
   jan: '01', januari: '01',
@@ -916,5 +926,3 @@ export function pushHrdNotification({ title, message, type = 'info', targetEmail
   saveHrdNotifications([entry, ...current]);
   return entry;
 }
-
-export default JOB_VACANCIES;

@@ -61,8 +61,9 @@ function HRDApplicantsTab({
     : null;
 
   const initials = activeApplicant
-    ? activeApplicant.applicantName
+    ? String(activeApplicant.applicantName || '')
         .split(' ')
+        .filter(Boolean)
         .slice(0, 2)
         .map((w) => w.charAt(0).toUpperCase())
         .join('')
@@ -165,7 +166,7 @@ function HRDApplicantsTab({
                     }`}
                   >
                     <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#6fb34c]/50 to-[#e88a2e]/50 border border-white/25 flex items-center justify-center text-xs font-bold text-white shrink-0">
-                      {app.applicantName.charAt(0).toUpperCase()}
+                      {String(app?.applicantName || '?').charAt(0).toUpperCase()}
                       <span
                         className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#161810] ${
                           STATUS_DOT_STYLE[app.status] || STATUS_DOT_STYLE.Masuk

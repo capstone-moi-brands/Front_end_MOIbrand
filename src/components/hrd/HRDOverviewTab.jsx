@@ -92,13 +92,15 @@ function HRDOverviewTab({
 
     const deptMap = new Map();
     vacancies.forEach((v) => {
-      const shortDept = v.department.split('(')[0].trim();
+      if (!v) return;
+      const shortDept =
+        String(v.department || v.name || 'Lainnya').split('(')[0].trim() || 'Lainnya';
       const prev = deptMap.get(shortDept) || { filled: 0, remaining: 0, total: 0 };
       const published = isVacancyPublished(v);
       deptMap.set(shortDept, {
-        filled: prev.filled + v.filledSlot,
-        remaining: prev.remaining + (published ? v.remainingSlot : 0),
-        total: prev.total + v.totalSlot,
+        filled: prev.filled + (Number(v.filledSlot) || 0),
+        remaining: prev.remaining + (published ? Number(v.remainingSlot) || 0 : 0),
+        total: prev.total + (Number(v.totalSlot) || 0),
       });
     });
 
@@ -403,11 +405,15 @@ function HRDOverviewTab({
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#6fb34c]/40 to-[#e88a2e]/40 border border-white/20 flex items-center justify-center text-xs font-bold text-white shrink-0">
-                    {app.applicantName.charAt(0).toUpperCase()}
+                    {String(app?.applicantName || '?').charAt(0).toUpperCase()}
                   </div>
                   <div className="min-w-0">
-                    <p className="text-xs font-semibold text-white truncate">{app.applicantName}</p>
-                    <p className="text-[10.5px] text-white/60 truncate">{app.jobTitle}</p>
+                    <p className="text-xs font-semibold text-white truncate">
+                      {app?.applicantName || 'Pelamar'}
+                    </p>
+                    <p className="text-[10.5px] text-white/60 truncate">
+                      {app?.jobTitle || 'Posisi tidak diketahui'}
+                    </p>
                   </div>
                 </div>
                 <span

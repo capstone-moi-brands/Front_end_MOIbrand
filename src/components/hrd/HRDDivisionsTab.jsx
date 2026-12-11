@@ -7,7 +7,8 @@ function HRDDivisionsTab({ vacancies, applications, onSelectDivision }) {
   const divisions = useMemo(() => {
     const map = new Map();
     vacancies.forEach((v) => {
-      const key = v.department;
+      if (!v) return;
+      const key = String(v.department || v.name || 'Lainnya').trim() || 'Lainnya';
       if (!map.has(key)) {
         map.set(key, {
           department: key,

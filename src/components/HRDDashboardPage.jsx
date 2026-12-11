@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect } from 'react';
+import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   FiArrowLeft,
@@ -23,6 +23,12 @@ import {
   subscribeRecruitmentSync,
   syncVacancyFields,
 } from '../data/jobs';
+import {
+  applicationsApi,
+  jobsApi,
+  normalizeApplicationList,
+  normalizeJobList,
+} from '../services/api';
 import HRDSidebar from './hrd/HRDSidebar';
 import HRDOverviewTab from './hrd/HRDOverviewTab';
 import HRDVacanciesTab from './hrd/HRDVacanciesTab';
@@ -45,6 +51,8 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [vacancies, setVacancies] = useState(() => loadVacancies());
   const [applications, setApplications] = useState(() => loadApplications());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [vacancyFilter, setVacancyFilter] = useState('all'); // 'all' | 'open' | 'closing' | 'urgent' | 'closed' | 'full'
   const [screeningFilter, setScreeningFilter] = useState('all'); // 'all' | 'agree' | 'opt_out'
@@ -79,7 +87,9 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       if (nextApps.length > prevAppCountRef.current) {
         const newest = nextApps[0];
         if (newest) {
-          showSavedNotice(`Lamaran baru masuk: ${newest.applicantName} (${newest.jobTitle})`);
+          showSavedNotice(
+            `Lamaran baru masuk: ${newest?.applicantName || 'Pelamar'} (${newest?.jobTitle || 'Posisi tidak diketahui'})`
+          );
         }
       }
       prevAppCountRef.current = nextApps.length;
@@ -92,6 +102,39 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       clearInterval(interval);
     };
   }, []);
+
+  // Sumber data utama HRD: REST API (lowongan + seluruh lamaran pelamar)
+  const loadFromApi = useCallback(async () => {
+    setLoading(true);
+    setError('');
+    try {
+      const [jobsResult, appsResult] = await Promise.all([
+        jobsApi.getAll(),
+        applicationsApi.getAll(),
+      ]);
+      const jobs = normalizeJobList(jobsResult);
+      const apps = normalizeApplicationList(appsResult);
+      setVacancies(jobs);
+      setApplications(apps);
+      setSelectedApplicantId((prev) => prev || apps[0]?.id || null);
+      prevAppCountRef.current = apps.length;
+      saveVacancies(jobs);
+      saveApplications(apps);
+    } catch (fetchError) {
+      setError(fetchError?.message || 'Gagal memuat data dari server. Menampilkan data tersimpan.');
+      const jobs = loadVacancies();
+      const apps = loadApplications();
+      setVacancies(jobs);
+      setApplications(apps);
+      setSelectedApplicantId((prev) => prev || apps[0]?.id || null);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFromApi();
+  }, [loadFromApi]);
 
   const handleSelectTab = (nextTab) => {
     if (nextTab === activeTab) return;
@@ -434,9 +477,9 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       if (vacancyFilter === 'full' && v.remainingSlot > 0) return false;
       if (!q) return true;
       return (
-        v.roleTitle.toLowerCase().includes(q) ||
-        v.name.toLowerCase().includes(q) ||
-        v.department.toLowerCase().includes(q)
+        String(v?.roleTitle || '').toLowerCase().includes(q) ||
+        String(v?.name || '').toLowerCase().includes(q) ||
+        String(v?.department || '').toLowerCase().includes(q)
       );
     });
   }, [vacancies, vacancyFilter, searchQuery]);
@@ -447,9 +490,9 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       if (screeningFilter !== 'all' && a.aiScreeningChoice !== screeningFilter) return false;
       if (!q) return true;
       return (
-        a.applicantName.toLowerCase().includes(q) ||
-        a.applicantEmail.toLowerCase().includes(q) ||
-        a.jobTitle.toLowerCase().includes(q)
+        String(a?.applicantName || '').toLowerCase().includes(q) ||
+        String(a?.applicantEmail || '').toLowerCase().includes(q) ||
+        String(a?.jobTitle || '').toLowerCase().includes(q)
       );
     });
   }, [applications, screeningFilter, searchQuery]);
@@ -579,6 +622,19 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
           </div>
         </div>
       </header>
+
+      {/* Indikator loading / error minimal */}
+      {loading && (
+        <div className="fixed top-[68px] right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#131a10]/90 border border-white/20 text-xs text-white/85 backdrop-blur-xl shadow-xl">
+          <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-[#ef9c44] animate-spin" />
+          Memuat data dari server…
+        </div>
+      )}
+      {error && (
+        <div className="fixed top-[68px] left-4 sm:left-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-rose-500/15 border border-rose-400/40 text-xs text-rose-100 backdrop-blur-xl shadow-xl">
+          {error}
+        </div>
+      )}
 
       {/* V57 Floating Glassy Sidebar */}
       <HRDSidebar
