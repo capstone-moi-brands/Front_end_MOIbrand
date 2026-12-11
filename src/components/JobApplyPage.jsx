@@ -1,5 +1,6 @@
 import { useState, useRef } from 'react';
 import { addApplication } from '../data/jobs';
+import { applicationsApi } from '../services/api';
 import {
   FiArrowLeft,
   FiArrowRight,
@@ -56,9 +57,14 @@ const MONTHS = [
 
 const YEARS = Array.from({ length: 20 }, (_, i) => String(2026 - i));
 
-function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
+function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFinishDone }) {
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState('');
+  // Terkunci bila lowongan ini sudah pernah dilamar (dari /api/applications/my atau respons 409).
+  const [blockedAlreadyApplied, setBlockedAlreadyApplied] = useState(Boolean(alreadyApplied));
+  const isAlreadyApplied = blockedAlreadyApplied || Boolean(alreadyApplied);
 
   // Applicant banner data (email synced from signed-in account)
   const [editingBanner, setEditingBanner] = useState(false);
@@ -73,9 +79,12 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
   const resumeInputRef = useRef(null);
   const coverInputRef = useRef(null);
   const [resumeOption, setResumeOption] = useState('upload');
-  const [resumeFileName, setResumeFileName] = useState('CV_Pelamar_MOI_Fresh.pdf');
+  // Tanpa nama file default: CV dianggap terlampir hanya bila File PDF asli benar-benar dipilih.
+  const [resumeFileName, setResumeFileName] = useState('');
+  const [resumeFile, setResumeFile] = useState(null);
   const [coverOption, setCoverOption] = useState('write');
   const [coverFileName, setCoverFileName] = useState('');
+  const [coverFile, setCoverFile] = useState(null);
   const [coverText, setCoverText] = useState('');
 
   // Step 2: Jawab pertanyaan perusahaan MOI brand
@@ -151,6 +160,75 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
       if (typeof reader.result === 'string') setProfilePhoto(reader.result);
     };
     reader.readAsDataURL(file);
+  };
+
+  const handleSubmit = async () => {
+    if (submitting || isAlreadyApplied) return;
+    setSubmitting(true);
+    setSubmitError('');
+
+    const localPayload = {
+      id: `app-${Date.now()}`,
+      applicantName,
+      applicantEmail,
+      applicantPhone,
+      jobId: job.id,
+      jobTitle: job.roleTitle,
+      brandName: job.name,
+      aiScreeningChoice,
+      resumeFileName: resumeOption === 'upload' && resumeFile instanceof File ? resumeFileName : 'Tidak disertakan',
+      expectedSalary,
+      qualification,
+      status: 'Masuk',
+      submittedAt: new Date().toLocaleDateString('id-ID', {
+        day: 'numeric',
+        month: 'short',
+        year: 'numeric',
+      }),
+    };
+
+    try {
+      const formData = new FormData();
+      formData.append('jobId', job.id);
+      formData.append('applicantName', applicantName);
+      formData.append('applicantEmail', applicantEmail);
+      formData.append('applicantPhone', applicantPhone);
+      formData.append('applicantLocation', applicantLocation);
+      formData.append('aiScreeningChoice', aiScreeningChoice);
+      formData.append('expectedSalary', expectedSalary);
+      formData.append('qualification', qualification);
+      formData.append('status', 'Masuk');
+      if (willingness.length) formData.append('willingness', willingness.join(', '));
+      if (coverText.trim()) formData.append('coverLetter', coverText.trim());
+      // Kontrak backend: router memakai uploadCV.single('cv') sehingga file PDF wajib
+      // dikirim pada field "cv" sebagai objek File asli (bukan teks nama file).
+      if (resumeOption === 'upload' && resumeFile instanceof File) formData.append('cv', resumeFile);
+      // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
+      const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
+      if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
+      if (coverOption === 'upload' && coverFile instanceof File) formData.append('coverLetterFile', coverFile);
+
+      await applicationsApi.create(formData);
+    } catch (err) {
+      if (err?.status === 409) {
+        // Backend menolak karena lamaran duplikat: kunci tombol & tampilkan pesan jelas.
+        setBlockedAlreadyApplied(true);
+        setSubmitError(err?.message || 'Kamu sudah pernah melamar lowongan ini.');
+        setSubmitting(false);
+        return;
+      }
+      if (err?.status) {
+        setSubmitError(err?.message || 'Gagal mengirim lamaran ke server. Coba lagi.');
+        setSubmitting(false);
+        return;
+      }
+      // Error jaringan: catat lokal agar alur lama tetap berjalan tanpa backend.
+    }
+
+    // Catat lokal untuk sinkronisasi portal pelamar & dashboard HRD.
+    addApplication(localPayload);
+    setSubmitting(false);
+    setSubmitted(true);
   };
 
   if (submitted) {
@@ -411,10 +489,11 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
                 <input
                   ref={resumeInputRef}
                   type="file"
-                  accept=".pdf,.doc,.docx"
+                  accept="application/pdf,.pdf"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) {
+                    if (f instanceof File) {
+                      setResumeFile(f);
                       setResumeFileName(f.name);
                       setResumeOption('upload');
                     }
@@ -451,6 +530,7 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
                       e.preventDefault();
                       e.stopPropagation();
                       setResumeFileName('');
+                      setResumeFile(null);
                       setResumeOption('none');
                       if (resumeInputRef.current) resumeInputRef.current.value = '';
                     }}
@@ -492,7 +572,8 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
                   accept=".pdf,.doc,.docx"
                   onChange={(e) => {
                     const f = e.target.files?.[0];
-                    if (f) {
+                    if (f instanceof File) {
+                      setCoverFile(f);
                       setCoverFileName(f.name);
                       setCoverOption('upload');
                     }
@@ -519,6 +600,7 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
                       e.preventDefault();
                       e.stopPropagation();
                       setCoverFileName('');
+                      setCoverFile(null);
                       if (coverOption === 'upload') setCoverOption('write');
                       if (coverInputRef.current) coverInputRef.current.value = '';
                     }}
@@ -1013,7 +1095,7 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
                     </span>
                   </p>
                   <p className="text-slate-700">
-                    Resumé: {resumeOption === 'upload' ? resumeFileName : 'Tidak disertakan'}
+                    Resumé: {resumeOption === 'upload' && resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Tidak disertakan'}
                   </p>
                   <p className="text-slate-700">
                     Surat lamaran:{' '}
@@ -1096,6 +1178,20 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
               </label>
             </div>
 
+            {submitError && (
+              <p
+                role="alert"
+                className="px-4 py-3 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-[13px] text-rose-700"
+              >
+                {submitError}
+              </p>
+            )}
+            {isAlreadyApplied && !submitError && (
+              <p className="px-4 py-3 rounded-xl bg-[#6fb34c]/10 border border-[#6fb34c]/30 text-xs sm:text-[13px] text-[#4b7a31]">
+                Kamu sudah melamar lowongan ini. Lihat status lamaran di panel &ldquo;Info HRD&rdquo; pada portal lowongan.
+              </p>
+            )}
+
             <div className="flex items-center justify-between">
               <button
                 type="button"
@@ -1106,32 +1202,15 @@ function JobApplyPage({ job, user, onBackToDetail, onFinishDone }) {
               </button>
               <button
                 type="button"
-                disabled={!agreed}
-                onClick={() => {
-                  addApplication({
-                    id: `app-${Date.now()}`,
-                    applicantName,
-                    applicantEmail,
-                    applicantPhone,
-                    jobId: job.id,
-                    jobTitle: job.roleTitle,
-                    brandName: job.name,
-                    aiScreeningChoice,
-                    resumeFileName: resumeOption === 'upload' && resumeFileName ? resumeFileName : 'Tidak disertakan',
-                    expectedSalary,
-                    qualification,
-                    status: 'Masuk',
-                    submittedAt: new Date().toLocaleDateString('id-ID', {
-                      day: 'numeric',
-                      month: 'short',
-                      year: 'numeric',
-                    }),
-                  });
-                  setSubmitted(true);
-                }}
+                disabled={!agreed || submitting || isAlreadyApplied}
+                onClick={handleSubmit}
                 className="px-7 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
-                Kirim Lamaran Sekarang
+                {isAlreadyApplied
+                  ? 'Sudah Dilamar'
+                  : submitting
+                  ? 'Mengirim Lamaran…'
+                  : 'Kirim Lamaran Sekarang'}
               </button>
             </div>
           </div>

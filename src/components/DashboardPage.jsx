@@ -23,6 +23,12 @@ import {
   loadVacancies,
   subscribeRecruitmentSync,
 } from '../data/jobs';
+import {
+  applicationsApi,
+  jobsApi,
+  normalizeApplicationList,
+  normalizeJobList,
+} from '../services/api';
 import JobDetailPage from './JobDetailPage';
 import JobApplyPage from './JobApplyPage';
 
@@ -45,6 +51,8 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
   const [vacancies, setVacancies] = useState(() => loadVacancies());
   const [applications, setApplications] = useState(() => loadApplications());
   const [hrdNotifications, setHrdNotifications] = useState(() => loadHrdNotifications());
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [priorityFilter, setPriorityFilter] = useState('all');
   const [selectedJob, setSelectedJob] = useState(null);
@@ -55,18 +63,49 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
 
   const prevNotifIdRef = useRef(hrdNotifications[0]?.id || null);
   const toastTimerRef = useRef(null);
+  // Guard in-flight: mencegah request beruntun bila refresh dipanggil berkali-kali.
+  const loadingRef = useRef(false);
 
   const userEmail = String(user?.email || '').trim().toLowerCase();
 
-  // Real-time sync across browser tabs and within the app
-  useEffect(() => {
-    const syncAll = () => {
-      const nextVacancies = loadVacancies();
-      const nextApps = loadApplications();
-      const nextNotifs = loadHrdNotifications();
+  // Memuat lowongan & lamaran milik akun ini dari REST API (paralel, sekali per pemanggilan).
+  const loadFromApi = useCallback(async () => {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    setLoading(true);
+    setError('');
 
-      setVacancies(nextVacancies);
-      setApplications(nextApps);
+    const [jobsResult, appsResult] = await Promise.allSettled([
+      jobsApi.getAll(),
+      applicationsApi.getMy(),
+    ]);
+
+    if (jobsResult.status === 'fulfilled') {
+      setVacancies(normalizeJobList(jobsResult.value));
+    } else {
+      setError(jobsResult.reason?.message || 'Gagal memuat lowongan dari server.');
+      setVacancies(loadVacancies());
+    }
+
+    if (appsResult.status === 'fulfilled') {
+      setApplications(normalizeApplicationList(appsResult.value));
+    } else {
+      // Fallback lokal agar deteksi "sudah dilamar" tetap akurat saat API tak tersedia.
+      setApplications(loadApplications());
+    }
+
+    setLoading(false);
+    loadingRef.current = false;
+  }, []);
+
+  useEffect(() => {
+    loadFromApi();
+  }, [loadFromApi]);
+
+  // Real-time HRD notifications (local channel) across browser tabs
+  useEffect(() => {
+    const syncNotifications = () => {
+      const nextNotifs = loadHrdNotifications();
       setHrdNotifications(nextNotifs);
 
       const newest = nextNotifs[0];
@@ -81,8 +120,8 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
       }
     };
 
-    const unsubscribe = subscribeRecruitmentSync(syncAll);
-    const interval = setInterval(syncAll, 15000);
+    const unsubscribe = subscribeRecruitmentSync(syncNotifications);
+    const interval = setInterval(syncNotifications, 15000);
     return () => {
       unsubscribe();
       clearInterval(interval);
@@ -142,13 +181,47 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
     [openVacancies.length, urgentCount, closingCount, newCount]
   );
 
+  // Lamaran milik akun ini. Endpoint GET /api/applications/my hanya mengembalikan
+  // lamaran milik user yang login, jadi entri tanpa email tetap dihitung sebagai
+  // milik user (mencegah lamaran gagal terdeteksi saat backend tidak menyertakan email).
   const myApplications = useMemo(
     () =>
-      userEmail
-        ? applications.filter((a) => String(a.applicantEmail || '').trim().toLowerCase() === userEmail)
-        : [],
+      applications.filter((a) => {
+        const email = String(a.applicantEmail || '').trim().toLowerCase();
+        return email === '' || email === userEmail;
+      }),
     [applications, userEmail]
   );
+
+  // Set jobId yang sudah dilamar akun ini (hasil sinkronisasi GET /api/applications/my).
+  // Backend dapat mengirim ID lowongan dalam beberapa bentuk field berbeda, jadi semua
+  // kemungkinan dibaca sekaligus: jobId, job_id, job.id/job._id, maupun jobId bertipe objek.
+  const appliedJobIds = useMemo(() => {
+    const ids = new Set();
+    const addId = (value) => {
+      if (value === undefined || value === null || value === '') return;
+      if (typeof value === 'object') {
+        addId(value.id ?? value._id ?? value.jobId ?? value.job_id);
+        return;
+      }
+      ids.add(String(value));
+    };
+
+    myApplications.forEach((app) => {
+      addId(app.jobId);
+      addId(app.job_id);
+      if (app.job && typeof app.job === 'object') {
+        addId(app.job.id);
+        addId(app.job._id);
+      }
+      if (app.vacancy && typeof app.vacancy === 'object') {
+        addId(app.vacancy.id);
+        addId(app.vacancy._id);
+      }
+    });
+
+    return ids;
+  }, [myApplications]);
 
   const relevantNotifications = useMemo(
     () => hrdNotifications.filter((n) => !n.targetEmail || n.targetEmail === userEmail),
@@ -183,18 +256,51 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
     ? vacancies.find((v) => v.id === selectedJob.id) || selectedJob
     : null;
 
+  const isSelectedApplied = liveSelectedJob
+    ? appliedJobIds.has(String(liveSelectedJob.id))
+    : false;
+
+  // Kembali dari halaman sukses lamaran: tandai optimistik lalu segarkan SEKALI saja.
+  const handleApplyFinished = useCallback(() => {
+    const finishedJob = selectedJob;
+    setIsApplying(false);
+    setSelectedJob(null);
+
+    if (finishedJob) {
+      // Optimistik: kunci tombol "Sudah Dilamar" tanpa jeda, lalu rekonsiliasi dengan server.
+      setApplications((prev) => {
+        const exists = prev.some((a) => String(a.jobId || '') === String(finishedJob.id));
+        if (exists) return prev;
+        return [
+          ...prev,
+          {
+            id: `local-${finishedJob.id}`,
+            jobId: String(finishedJob.id),
+            jobTitle: finishedJob.roleTitle,
+            brandName: finishedJob.name,
+            applicantEmail: userEmail,
+            status: 'Masuk',
+            submittedAt: new Date().toLocaleDateString('id-ID', {
+              day: 'numeric',
+              month: 'short',
+              year: 'numeric',
+            }),
+          },
+        ];
+      });
+    }
+
+    loadFromApi();
+  }, [selectedJob, userEmail, loadFromApi]);
+
   if (liveSelectedJob && isApplying) {
     return (
       <JobApplyPage
         job={liveSelectedJob}
         user={user}
+        alreadyApplied={isSelectedApplied}
         onBackToDetail={() => setIsApplying(false)}
-        onFinishDone={() => {
-          setVacancies(loadVacancies());
-          setApplications(loadApplications());
-          setIsApplying(false);
-          setSelectedJob(null);
-        }}
+        onFinishDone={handleApplyFinished}
       />
     );
   }
@@ -203,6 +309,7 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
     return (
       <JobDetailPage
         job={liveSelectedJob}
+        alreadyApplied={isSelectedApplied}
         onBack={() => setSelectedJob(null)}
         onStartApply={() => setIsApplying(true)}
       />
@@ -325,6 +432,19 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
           </button>
         </div>
       </header>
+
+      {/* Indikator loading / error minimal */}
+      {loading && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-[#131a10]/90 border border-white/20 text-[11px] text-white/85 backdrop-blur-xl shadow-lg">
+          <span className="w-3 h-3 rounded-full border-2 border-white/25 border-t-[#ef9c44] animate-spin" />
+          Memuat lowongan dari server…
+        </div>
+      )}
+      {error && (
+        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-[60] px-3.5 py-1.5 rounded-full bg-rose-500/15 border border-rose-400/40 text-[11px] text-rose-100 backdrop-blur-xl shadow-lg">
+          {error}
+        </div>
+      )}
 
       {/* Info HRD & Status Lamaran Saya (Real-Time Drawer) */}
       <AnimatePresence>
@@ -530,6 +650,7 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
               const priorityInfo = PRIORITY_META[job.priority] || PRIORITY_META.new;
               const filledSlot = job.filledSlot ?? Math.max(0, job.totalSlot - job.remainingSlot);
               const filledPct = Math.round((filledSlot / Math.max(1, job.totalSlot)) * 100);
+              const isApplied = appliedJobIds.has(String(job.id));
 
               const translateX = offset * 215;
               const scale = isCenter ? 1 : isAdjacent ? 0.84 : 0.7;
@@ -611,6 +732,12 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
                         >
                           {priorityInfo.label}
                         </span>
+                        {isApplied && (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md text-[10px] font-semibold border bg-[#6fb34c]/20 text-[#9be276] border-[#6fb34c]/35">
+                            <FiCheckCircle size={10} />
+                            Sudah Dilamar
+                          </span>
+                        )}
                       </div>
 
                       {/* Slot Kuota PT */}
@@ -649,8 +776,8 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
                     <div className="pt-2 border-t border-white/10 flex items-center justify-between text-[10px]">
                       <span className="text-white/45">{job.postedAt}</span>
                       {isCenter && (
-                        <span className="text-[#ef9c44] font-semibold">
-                          Klik untuk melamar →
+                        <span className={isApplied ? 'text-[#9be276] font-semibold' : 'text-[#ef9c44] font-semibold'}>
+                          {isApplied ? 'Sudah dilamar ✓' : 'Klik untuk melamar →'}
                         </span>
                       )}
                     </div>

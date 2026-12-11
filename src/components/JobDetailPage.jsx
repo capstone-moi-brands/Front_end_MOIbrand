@@ -14,10 +14,12 @@ import {
 } from 'react-icons/fi';
 import { PRIORITY_META, isVacancyPublished } from '../data/jobs';
 
-function JobDetailPage({ job, onBack, onStartApply }) {
+function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
   const [saved, setSaved] = useState(false);
   const priorityInfo = PRIORITY_META[job.priority] || PRIORITY_META.new;
   const isAvailable = isVacancyPublished(job);
+  const isApplied = Boolean(alreadyApplied);
+  const canApply = isAvailable && !isApplied;
 
   return (
     <div className="relative min-h-screen w-full bg-[#080b06] text-white overflow-x-hidden">
@@ -111,14 +113,19 @@ function JobDetailPage({ job, onBack, onStartApply }) {
                   Lowongan ini saat ini ditutup atau kuotanya sudah terpenuhi oleh HRD.
                 </p>
               )}
+              {isApplied && (
+                <p className="mt-4 px-3.5 py-2 rounded-xl bg-[#6fb34c]/15 border border-[#6fb34c]/35 text-xs text-[#a7e883]">
+                  Kamu sudah melamar lowongan ini. Pantau status lamaran di panel &ldquo;Info HRD&rdquo;.
+                </p>
+              )}
               <div className="mt-5 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
-                  disabled={!isAvailable}
+                  disabled={!canApply}
                   onClick={onStartApply}
                   className="btn-orange px-7 py-2.5 rounded-full text-sm font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {isAvailable ? 'Lamaran Cepat' : 'Lowongan Ditutup'}
+                  {isApplied ? 'Sudah Dilamar' : isAvailable ? 'Lamaran Cepat' : 'Lowongan Ditutup'}
                 </button>
                 <button
                   type="button"
