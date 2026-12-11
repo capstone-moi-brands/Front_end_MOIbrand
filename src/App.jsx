@@ -11,7 +11,8 @@ import DashboardPage from './components/DashboardPage';
 import HRDDashboardPage from './components/HRDDashboardPage';
 import AIChatPage from './components/AIChatPage';
 import products from './data/products';
-import { isHrdEmail } from './data/jobs';
+import { isHrdUser } from './data/jobs';
+import { authApi, extractUser } from './services/api';
 
 function App() {
   // Default to index 2 ('Kopi Buah') so initial load matches the primary hero mockup
@@ -22,11 +23,34 @@ function App() {
   const [previewApplicantPortal, setPreviewApplicantPortal] = useState(false);
   const [showAI, setShowAI] = useState(false);
   const [user, setUser] = useState(null);
+  const [sessionLoading, setSessionLoading] = useState(true);
   const [loginPromptOpen, setLoginPromptOpen] = useState(false);
   const resumeTimerRef = useRef(null);
 
   const nextSlide = useCallback(() => {
     setActiveIndex((prev) => (prev + 1) % products.length);
+  }, []);
+
+  // Restore sesi login saat reload dari backend (GET /api/auth/user).
+  // Sesi dikirim otomatis via HttpOnly cookie (credentials: 'include').
+  useEffect(() => {
+    let active = true;
+
+    const restoreSession = async () => {
+      try {
+        const result = await authApi.me();
+        if (active) setUser(extractUser(result));
+      } catch {
+        if (active) setUser(null);
+      } finally {
+        if (active) setSessionLoading(false);
+      }
+    };
+
+    restoreSession();
+    return () => {
+      active = false;
+    };
   }, []);
 
   // Gentle auto-play every 6 seconds when user is not actively switching
@@ -73,11 +97,35 @@ function App() {
     }
   }, [user]);
 
+  const handleSignOut = useCallback(async () => {
+    // Hapus sesi di server (POST /api/auth/logout) sebelum membersihkan state user.
+    try {
+      await authApi.logout();
+    } catch {
+      // Abaikan error jaringan — state lokal tetap dibersihkan.
+    }
+    setUser(null);
+    setPreviewApplicantPortal(false);
+    setShowDashboard(false);
+    setAuthModal((prev) => ({ ...prev, open: false }));
+  }, []);
+
   useEffect(() => {
     if (!loginPromptOpen) return undefined;
     const timer = setTimeout(() => setLoginPromptOpen(false), 5000);
     return () => clearTimeout(timer);
   }, [loginPromptOpen]);
+
+  if (sessionLoading) {
+    return (
+      <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#080b06] text-white">
+        <div className="flex flex-col items-center gap-3">
+          <span className="w-8 h-8 rounded-full border-2 border-white/20 border-t-[#ef9c44] animate-spin" />
+          <p className="text-xs text-white/70">Memuat sesi login…</p>
+        </div>
+      </div>
+    );
+  }
 
   if (authModal.open) {
     return (
@@ -95,18 +143,14 @@ function App() {
   }
 
   if (showDashboard) {
-    const isHrd = isHrdEmail(user?.email);
+    const isHrd = isHrdUser(user);
     if (isHrd && !previewApplicantPortal) {
       return (
         <HRDDashboardPage
           user={user}
           onBackHome={() => setShowDashboard(false)}
           onOpenApplicantPortal={() => setPreviewApplicantPortal(true)}
-          onSignOut={() => {
-            setUser(null);
-            setPreviewApplicantPortal(false);
-            setShowDashboard(false);
-          }}
+          onSignOut={handleSignOut}
         />
       );
     }
@@ -119,11 +163,7 @@ function App() {
           setShowDashboard(false);
         }}
         onBackToHRD={isHrd ? () => setPreviewApplicantPortal(false) : undefined}
-        onSignOut={() => {
-          setUser(null);
-          setPreviewApplicantPortal(false);
-          setShowDashboard(false);
-        }}
+        onSignOut={handleSignOut}
       />
     );
   }
@@ -141,11 +181,7 @@ function App() {
           onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
           onOpenDashboard={handleOpenLowongan}
           onOpenAI={() => setShowAI(true)}
-          onSignOut={() => {
-            setUser(null);
-            setPreviewApplicantPortal(false);
-            setShowDashboard(false);
-          }}
+          onSignOut={handleSignOut}
         />
 
         <main>

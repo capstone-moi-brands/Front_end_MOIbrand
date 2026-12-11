@@ -10,20 +10,27 @@ import {
   FiUser,
 } from 'react-icons/fi';
 
-const USERS_STORAGE_KEY = 'moi_fresh_registered_users_v1';
+import { authApi, extractUser } from '../services/api';
 
-function loadRegisteredUsers() {
+// Daftar email yang pernah dipakai login (hanya email, untuk auto-fill & shortcut di UI)
+const REMEMBERED_EMAILS_KEY = 'moi_fresh_remembered_emails_v1';
+
+function loadRememberedEmails() {
   try {
-    const raw = localStorage.getItem(USERS_STORAGE_KEY);
-    return raw ? JSON.parse(raw) : [];
+    const raw = localStorage.getItem(REMEMBERED_EMAILS_KEY);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.map(String).filter(Boolean) : [];
   } catch {
     return [];
   }
 }
 
-function saveRegisteredUsers(users) {
+function saveRememberedEmail(email) {
   try {
-    localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
+    const clean = String(email || '').trim().toLowerCase();
+    if (!clean) return;
+    const next = [clean, ...loadRememberedEmails().filter((item) => item !== clean)].slice(0, 6);
+    localStorage.setItem(REMEMBERED_EMAILS_KEY, JSON.stringify(next));
   } catch {
     // Ignore storage quota errors
   }
@@ -143,13 +150,11 @@ function StandingLamp({ isOn, onToggle }) {
 function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
   const [isLampOn, setIsLampOn] = useState(false);
   const [mode, setMode] = useState(initialMode);
-  const [registeredUsers, setRegisteredUsers] = useState(loadRegisteredUsers);
+  const [rememberedEmails, setRememberedEmails] = useState(loadRememberedEmails);
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Sign In fields (auto-fill with latest registered email if available)
-  const [loginEmail, setLoginEmail] = useState(() => {
-    const saved = loadRegisteredUsers();
-    return saved.length > 0 ? saved[saved.length - 1].email : '';
-  });
+  // Sign In fields (auto-fill with the most recent remembered email)
+  const [loginEmail, setLoginEmail] = useState(() => loadRememberedEmails()[0] || '');
   const [loginPassword, setLoginPassword] = useState('');
   const [showLoginPass, setShowLoginPass] = useState(false);
 
@@ -166,7 +171,7 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
     setError('');
   };
 
-  const handleLoginSubmit = (e) => {
+  const handleLoginSubmit = async (e) => {
     e.preventDefault();
     const cleanEmail = loginEmail.trim().toLowerCase();
     if (!cleanEmail || !loginPassword.trim()) {
@@ -174,24 +179,23 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
       return;
     }
 
-    const found = registeredUsers.find(
-      (u) => u.email.toLowerCase() === cleanEmail
-    );
-    if (!found) {
-      setError('Akun belum terdaftar. Silakan Sign Up terlebih dahulu.');
-      return;
+    setIsSubmitting(true);
+    setError('');
+    try {
+      const result = await authApi.login({ email: cleanEmail, password: loginPassword });
+      saveRememberedEmail(cleanEmail);
+      setRememberedEmails(loadRememberedEmails());
+      onAuthSuccess(extractUser(result) || { email: cleanEmail });
+    } catch (submitError) {
+      setError(submitError?.message || 'Gagal masuk. Periksa kembali email & password kamu.');
+    } finally {
+      setIsSubmitting(false);
     }
-    if (found.password !== loginPassword) {
-      setError('Password salah. Silakan periksa kembali password kamu.');
-      return;
-    }
-
-    onAuthSuccess({ name: found.name, email: found.email });
   };
 
-  const handleSignupSubmit = (e) => {
+  const handleSignupSubmit = async (e) => {
     e.preventDefault();
-    const cleanEmail = signupEmail.trim();
+    const cleanEmail = signupEmail.trim().toLowerCase();
     if (!signupName.trim() || !cleanEmail || !signupPassword.trim()) {
       setError('Nama, email, dan password wajib diisi.');
       return;
@@ -201,25 +205,23 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
       return;
     }
 
-    const exists = registeredUsers.some(
-      (u) => u.email.toLowerCase() === cleanEmail.toLowerCase()
-    );
-    if (exists) {
-      setError('Email sudah terdaftar. Silakan langsung Login.');
-      return;
+    setIsSubmitting(true);
+    setError('');
+    try {
+      const result = await authApi.register({
+        name: signupName.trim(),
+        email: cleanEmail,
+        password: signupPassword,
+      });
+      saveRememberedEmail(cleanEmail);
+      setRememberedEmails(loadRememberedEmails());
+      setLoginEmail(cleanEmail);
+      onAuthSuccess(extractUser(result) || { name: signupName.trim(), email: cleanEmail });
+    } catch (submitError) {
+      setError(submitError?.message || 'Gagal mendaftar. Silakan coba lagi.');
+    } finally {
+      setIsSubmitting(false);
     }
-
-    const newUser = {
-      name: signupName.trim(),
-      email: cleanEmail,
-      password: signupPassword,
-    };
-    const updated = [...registeredUsers, newUser];
-    setRegisteredUsers(updated);
-    saveRegisteredUsers(updated);
-    setLoginEmail(cleanEmail);
-
-    onAuthSuccess({ name: newUser.name, email: newUser.email });
   };
 
   return (
@@ -310,25 +312,25 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                 >
                   <h2 className="text-2xl font-bold text-white mb-3">Login</h2>
 
-                  {registeredUsers.length > 0 && (
+                  {rememberedEmails.length > 0 && (
                     <div className="mb-3.5">
                       <p className="text-[10.5px] text-white/55 mb-1.5">Email terdaftar:</p>
                       <div className="flex flex-wrap gap-1.5">
-                        {registeredUsers.map((u) => (
+                        {rememberedEmails.map((email) => (
                           <button
-                            key={u.email}
+                            key={email}
                             type="button"
                             onClick={() => {
-                              setLoginEmail(u.email);
+                              setLoginEmail(email);
                               setError('');
                             }}
                             className={`px-2.5 py-1 rounded-full text-[10.5px] border transition-colors cursor-pointer ${
-                              loginEmail.toLowerCase() === u.email.toLowerCase()
+                              loginEmail.toLowerCase() === email
                                 ? 'bg-[#e88a2e]/25 border-[#ef9c44] text-[#ffd49e]'
                                 : 'bg-white/[0.06] border-white/15 text-white/75 hover:text-white'
                             }`}
                           >
-                            {u.email}
+                            {email}
                           </button>
                         ))}
                       </div>
@@ -374,9 +376,10 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
 
                     <button
                       type="submit"
-                      className="btn-orange w-full py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white cursor-pointer mt-2"
+                      disabled={isSubmitting}
+                      className="btn-orange w-full py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      Sign In
+                      {isSubmitting ? 'Memproses…' : 'Sign In'}
                     </button>
 
                     <p className="text-[11px] text-white/55 text-center pt-1">
@@ -457,9 +460,10 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
 
                     <button
                       type="submit"
-                      className="btn-orange w-full py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white cursor-pointer mt-2"
+                      disabled={isSubmitting}
+                      className="btn-orange w-full py-2.5 rounded-full text-xs sm:text-sm font-semibold text-white cursor-pointer mt-2 disabled:opacity-60 disabled:cursor-not-allowed"
                     >
-                      Sign Up
+                      {isSubmitting ? 'Memproses…' : 'Sign Up'}
                     </button>
 
                     <p className="text-[11px] text-white/55 text-center pt-1">
@@ -562,25 +566,25 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                 {mode === 'signin' ? (
                   <form onSubmit={handleLoginSubmit} className="space-y-4">
                     <h2 className="text-xl font-bold text-white">Login</h2>
-                    {registeredUsers.length > 0 && (
+                    {rememberedEmails.length > 0 && (
                       <div>
                         <p className="text-[10.5px] text-white/55 mb-1.5">Email terdaftar:</p>
                         <div className="flex flex-wrap gap-1.5">
-                          {registeredUsers.map((u) => (
+                          {rememberedEmails.map((email) => (
                             <button
-                              key={u.email}
+                              key={email}
                               type="button"
                               onClick={() => {
-                                setLoginEmail(u.email);
+                                setLoginEmail(email);
                                 setError('');
                               }}
                               className={`px-2.5 py-1 rounded-full text-[10.5px] border cursor-pointer ${
-                                loginEmail.toLowerCase() === u.email.toLowerCase()
+                                loginEmail.toLowerCase() === email
                                   ? 'bg-[#e88a2e]/25 border-[#ef9c44] text-[#ffd49e]'
                                   : 'bg-white/[0.06] border-white/15 text-white/75'
                               }`}
                             >
-                              {u.email}
+                              {email}
                             </button>
                           ))}
                         </div>
@@ -601,8 +605,8 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
                     />
                     {error && <p className="text-xs text-red-300">{error}</p>}
-                    <button type="submit" className="btn-orange w-full py-2.5 rounded-full text-sm font-semibold text-white">
-                      Sign In
+                    <button type="submit" disabled={isSubmitting} className="btn-orange w-full py-2.5 rounded-full text-sm font-semibold text-white disabled:opacity-60 disabled:cursor-not-allowed">
+                      {isSubmitting ? 'Memproses…' : 'Sign In'}
                     </button>
                   </form>
                 ) : (
@@ -630,8 +634,8 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
                     />
                     {error && <p className="text-xs text-red-300">{error}</p>}
-                    <button type="submit" className="btn-orange w-full py-2.5 rounded-full text-sm font-semibold text-white">
-                      Sign Up
+                    <button type="submit" disabled={isSubmitting} className="btn-orange w-full py-2.5 rounded-full text-sm font-semibold text-white disabled:opacity-60 disabled:cursor-not-allowed">
+                      {isSubmitting ? 'Memproses…' : 'Sign Up'}
                     </button>
                   </form>
                 )}
