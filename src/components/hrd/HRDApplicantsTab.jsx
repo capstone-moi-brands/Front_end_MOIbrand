@@ -5,6 +5,7 @@ import {
   FiCalendar,
   FiCheckCircle,
   FiCpu,
+  FiExternalLink,
   FiFileText,
   FiMail,
   FiMessageSquare,
@@ -20,6 +21,7 @@ import {
   STATUS_PILL_STYLE,
   getGlassEnterMotion,
 } from './hrdTheme';
+import { resolveUploadUrl } from '../../services/api';
 
 const QUICK_NOTES = [
   'Lolos screening awal, silakan tunggu jadwal wawancara.',
@@ -68,6 +70,21 @@ function HRDApplicantsTab({
         .map((w) => w.charAt(0).toUpperCase())
         .join('')
     : '';
+
+  // Hasil AI Screening (relasi tunggal `screeningResult`): skor 0-100, insight, status SCREENED.
+  const screeningResult = activeApplicant?.screeningResult || null;
+  const aiScoreRaw = screeningResult?.score ?? '';
+  const aiScoreNum = Number(aiScoreRaw);
+  const hasAiScore =
+    aiScoreRaw !== '' && aiScoreRaw !== null && aiScoreRaw !== undefined && Number.isFinite(aiScoreNum);
+  const aiScoreLabel = hasAiScore ? `${Math.round(aiScoreNum)}/100` : String(aiScoreRaw || '');
+  const aiScorePct = hasAiScore ? Math.max(0, Math.min(100, Math.round(aiScoreNum))) : 0;
+  const screeningInsight = screeningResult?.insight || '';
+  const screeningStatus = screeningResult?.status || '';
+  const hasScreeningResult = Boolean(screeningResult);
+
+  // URL berkas CV di backend (mis. "/uploads/cv/nama.pdf" → "http://localhost:3000/uploads/...").
+  const cvHref = activeApplicant ? resolveUploadUrl(activeApplicant.cvUrl) : '';
 
   const handleSubmitNote = (e) => {
     e.preventDefault();
@@ -222,9 +239,11 @@ function HRDApplicantsTab({
                         }`}
                       >
                         <FiCpu size={10} />
-                        {activeApplicant.aiScreeningChoice === 'agree'
-                          ? 'Screening AI'
-                          : 'Review Manual HR (Opt-out)'}
+                        {hasScreeningResult && aiScoreLabel
+                          ? `Skor AI ${aiScoreLabel}`
+                          : activeApplicant.aiScreeningChoice === 'agree'
+                            ? 'Screening AI'
+                            : 'Review Manual HR (Opt-out)'}
                       </span>
                     </div>
                     <p className="text-xs text-[#ef9c44] font-medium mt-0.5">
@@ -261,6 +280,45 @@ function HRDApplicantsTab({
                   </div>
                 </div>
 
+                {/* Panel Hasil AI Screening (skor kecocokan, status SCREENED, ringkasan AI) */}
+                {hasScreeningResult && (
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/16 via-white/[0.05] to-white/[0.03] border border-sky-400/30 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-100">
+                        <FiCpu size={13} className="text-sky-300" />
+                        Hasil AI Screening
+                      </span>
+                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-100 border border-sky-400/35">
+                        {screeningStatus || 'SCREENED'}
+                      </span>
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <div className="flex items-center justify-between text-[11px]">
+                        <span className="text-white/70">Skor Kecocokan AI</span>
+                        <span className="font-semibold text-white">{aiScoreLabel || '—'}</span>
+                      </div>
+                      <div className="h-2 w-full rounded-full bg-white/10 overflow-hidden">
+                        <div
+                          className="h-full rounded-full bg-gradient-to-r from-[#6fb34c] to-[#ef9c44]"
+                          style={{ width: `${Math.max(6, aiScorePct)}%` }}
+                        />
+                      </div>
+                    </div>
+
+                    {screeningInsight && (
+                      <div className="space-y-1">
+                        <p className="text-[10px] uppercase tracking-wider text-white/50">
+                          Ringkasan / Insight AI
+                        </p>
+                        <p className="text-[11px] text-white/75 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
+                          {screeningInsight}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
+
                 <div className="p-4 rounded-2xl bg-white/[0.06] border border-white/12 flex flex-wrap items-center justify-between gap-3">
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="w-9 h-9 rounded-xl bg-[#ef9c44]/20 border border-[#ef9c44]/35 flex items-center justify-center shrink-0">
@@ -273,10 +331,23 @@ function HRDApplicantsTab({
                       </p>
                     </div>
                   </div>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-white/60">
-                    <FiCalendar size={12} className="text-[#ef9c44]" />
-                    Dikirim {activeApplicant.submittedAt}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    {cvHref && (
+                      <a
+                        href={cvHref}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="btn-glass inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-[11px] font-semibold text-white cursor-pointer"
+                      >
+                        <FiExternalLink size={12} className="text-[#ef9c44]" />
+                        Buka Berkas CV
+                      </a>
+                    )}
+                    <span className="inline-flex items-center gap-1 text-[11px] text-white/60">
+                      <FiCalendar size={12} className="text-[#ef9c44]" />
+                      Dikirim {activeApplicant.submittedAt}
+                    </span>
+                  </div>
                 </div>
               </div>
 

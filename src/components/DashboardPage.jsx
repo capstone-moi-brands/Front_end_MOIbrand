@@ -636,10 +636,14 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
           {visibleJobs.length === 0 ? (
             <div className="px-6 py-8 rounded-3xl bg-white/[0.06] border border-white/15 backdrop-blur-xl text-center max-w-md">
               <p className="text-sm font-semibold text-white">
-                Belum ada lowongan pada kategori ini
+                {openVacancies.length === 0
+                  ? 'Belum ada lowongan kerja'
+                  : 'Belum ada lowongan pada kategori ini'}
               </p>
               <p className="text-xs text-white/60 mt-1">
-                Silakan pilih filter lain atau periksa kembali nanti.
+                {openVacancies.length === 0
+                  ? 'Lowongan akan tampil di sini setelah HRD mempublikasikannya.'
+                  : 'Silakan pilih filter lain atau periksa kembali nanti.'}
               </p>
             </div>
           ) : (

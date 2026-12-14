@@ -7,6 +7,11 @@ export const VACANCIES_STORAGE_KEY = 'moi_fresh_vacancies_v2';
 const LEGACY_VACANCIES_STORAGE_KEY = 'moi_fresh_vacancies_v1';
 export const APPLICATIONS_STORAGE_KEY = 'moi_fresh_applications_v1';
 export const HRD_NOTIFICATIONS_STORAGE_KEY = 'moi_fresh_hrd_notifications_v1';
+// Metadata tambahan per-lowongan yang TIDAK disimpan oleh tabel `Job` di backend
+// (kuota, slot terisi, prioritas, jadwal, auto-tutup). Disimpan lokal agar angka
+// kuota yang diisi HRD (mis. 10 atau 31 pos) tidak ter-reset menjadi 1 saat
+// `GET /api/jobs` dimuat ulang. Bentuknya map: { [jobId]: { quota, filled, ... } }.
+export const JOB_META_STORAGE_KEY = 'moi_job_meta_v1';
 const SYNC_CHANNEL_NAME = 'moi_fresh_recruitment_sync';
 const SYNC_EVENT_NAME = 'moi:recruitment-sync';
 
@@ -687,8 +692,15 @@ const DEFAULT_APPLICATIONS = [
     brandName: 'Salad MOI',
     aiScreeningChoice: 'agree',
     resumeFileName: 'CV_Nadia_Putri.pdf',
+    cvUrl: '/uploads/cv/CV_Nadia_Putri.pdf',
     expectedSalary: 'Rp 3.5 Jt',
     qualification: 'SMA/SMK atau sederajat',
+    screeningResult: {
+      score: 87,
+      status: 'SCREENED',
+      insight:
+        'Kecocokan tinggi: pengalaman produksi & QC pangan, disiplin SOP kebersihan, dan kesediaan bekerja shift sesuai kebutuhan outlet Salad MOI.',
+    },
     status: 'Screening',
     hrdNote: 'Berkas CV sudah masuk tahap screening awal tim HRD.',
     submittedAt: formatIndoDate(addDaysISO(-1)),
@@ -719,8 +731,15 @@ const DEFAULT_APPLICATIONS = [
     brandName: 'Hola Jus',
     aiScreeningChoice: 'agree',
     resumeFileName: 'Resume_Aulia_2026.pdf',
+    cvUrl: '/uploads/cv/Resume_Aulia_2026.pdf',
     expectedSalary: 'Rp 3 Jt',
     qualification: 'Diploma 3',
+    screeningResult: {
+      score: 78,
+      status: 'SCREENED',
+      insight:
+        'Potensi baik di layanan pelanggan dan pembuatan jus; disarankan penguatan pengalaman barista serta kecepatan kerja saat jam sibuk.',
+    },
     status: 'Masuk',
     hrdNote: '',
     submittedAt: formatIndoDate(getTodayISO()),
@@ -804,7 +823,9 @@ export function loadVacancies() {
     const rawV2 = localStorage.getItem(VACANCIES_STORAGE_KEY);
     if (rawV2) {
       const parsed = JSON.parse(rawV2);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
+        // Kembalikan persis apa yang tersimpan — termasuk array kosong — agar
+        // database yang memang kosong menampilkan empty state, bukan 12 data dummy.
         return parsed.map((item) => {
           const base = BASE_JOB_MAP.get(item.id) || {};
           return syncVacancyFields({
@@ -819,30 +840,25 @@ export function loadVacancies() {
     const rawV1 = localStorage.getItem(LEGACY_VACANCIES_STORAGE_KEY);
     if (rawV1) {
       const saved = JSON.parse(rawV1);
-      if (Array.isArray(saved)) {
-        const savedMap = new Map(saved.map((item) => [item.id, item]));
-        return getDefaultVacancies().map((base) => {
-          const override = savedMap.get(base.id);
-          if (!override) return base;
+      if (Array.isArray(saved) && saved.length > 0) {
+        // Migrasi data lama: hanya posisi yang benar-benar tersimpan yang
+        // dipulihkan, template dasar sekadar melengkapi field yang hilang.
+        return saved.map((item) => {
+          const base = BASE_JOB_MAP.get(item.id) || {};
           return syncVacancyFields({
             ...base,
-            isOpen: typeof override.isOpen === 'boolean' ? override.isOpen : base.isOpen,
-            priority: override.priority || base.priority,
-            totalSlot: typeof override.totalSlot === 'number' ? override.totalSlot : base.totalSlot,
-            remainingSlot:
-              typeof override.remainingSlot === 'number'
-                ? override.remainingSlot
-                : base.remainingSlot,
-            deadline: override.deadline || base.deadline,
-            deadlineISO: parseIndoDateToISO(override.deadline) || base.deadlineISO,
+            ...item,
+            isOpen: typeof item.isOpen === 'boolean' ? item.isOpen : base.isOpen,
+            logo: getBrandMeta(item.name || base.name).logo,
           });
         });
       }
     }
 
-    return getDefaultVacancies();
+    // Tidak ada data tersimpan (database kosong) → biarkan kosong, jangan isi dummy.
+    return [];
   } catch {
-    return getDefaultVacancies();
+    return [];
   }
 }
 
@@ -857,6 +873,69 @@ export function saveVacancies(vacancies) {
     emitRecruitmentSync('vacancies');
   } catch {
     // Ignore storage quota errors
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Metadata lowongan (kuota, terisi, prioritas, jadwal, auto-tutup)     */
+/* ------------------------------------------------------------------ */
+// Baca seluruh map metadata dari localStorage.
+export function loadJobMetaMap() {
+  try {
+    const raw = localStorage.getItem(JOB_META_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+// Ambil metadata satu lowongan (objek kosong bila belum pernah disimpan).
+export function getJobMeta(jobId) {
+  if (jobId === undefined || jobId === null || jobId === '') return {};
+  const meta = loadJobMetaMap()[String(jobId)];
+  return meta && typeof meta === 'object' ? meta : {};
+}
+
+// Simpan/perbarui sebagian metadata untuk satu lowongan (merge, bukan timpa total).
+export function saveJobMeta(jobId, partialMeta = {}) {
+  if (jobId === undefined || jobId === null || jobId === '') return;
+  try {
+    const map = loadJobMetaMap();
+    const key = String(jobId);
+    const prev = map[key] && typeof map[key] === 'object' ? map[key] : {};
+    const next = { ...prev };
+    Object.entries(partialMeta).forEach(([field, value]) => {
+      if (value !== undefined) next[field] = value;
+    });
+    map[key] = next;
+    localStorage.setItem(JOB_META_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+// Bentuk objek metadata (sesuai shape moi_job_meta_v1) dari sebuah lowongan.
+// Tidak membutuhkan id agar bisa dipakai untuk lowongan baru sebelum punya id server.
+export function jobMetaFromVacancy(job) {
+  if (!job) return null;
+  return {
+    quota: Math.max(1, Number(job.totalSlot) || 1),
+    filled: Math.max(0, Number(job.filledSlot) || 0),
+    priority: job.priority || 'new',
+    openDate: typeof job.openDateISO === 'string' ? job.openDateISO : '',
+    closeDate: typeof job.deadlineISO === 'string' ? job.deadlineISO : '',
+    autoClose: job.autoCloseByDeadline !== false,
+  };
+}
+
+// Hapus seluruh metadata (mis. saat HRD mengembalikan lowongan ke pengaturan awal).
+export function clearJobMeta() {
+  try {
+    localStorage.removeItem(JOB_META_STORAGE_KEY);
+  } catch {
+    // Ignore storage errors
   }
 }
 

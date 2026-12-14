@@ -74,7 +74,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const applicantEmail = user?.email || 'pelamar@gmail.com';
 
   // Step 1: AI Screening Consent & Pilih dokumen
-  const [aiScreeningChoice, setAiScreeningChoice] = useState('agree');
+  // Screening AI bersifat wajib untuk semua pelamar, sehingga pilihan dikunci ke
+  // 'agree' (tanpa opsi opt-out / review manual oleh tim HR).
+  const [aiScreeningChoice] = useState('agree');
+  const [aiScreeningAgreed, setAiScreeningAgreed] = useState(false);
   const [showAiProcessModal, setShowAiProcessModal] = useState(false);
   const resumeInputRef = useRef(null);
   const coverInputRef = useRef(null);
@@ -133,9 +136,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       {
         position: careerPos.trim(),
         company: careerCompany.trim(),
-        period: `${careerStartMonth} ${careerStartYear} - ${
-          stillWorking ? 'Sekarang' : `${careerEndMonth} ${careerEndYear}`
-        }`,
+        period: `${careerStartMonth} ${careerStartYear} - ${stillWorking ? 'Sekarang' : `${careerEndMonth} ${careerEndYear}`
+          }`,
         desc: careerDesc.trim(),
       },
     ]);
@@ -189,14 +191,24 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
 
     try {
       const formData = new FormData();
+      // Jawaban kuesioner (pertanyaan perusahaan) dikirim terstruktur sebagai JSON string
+      // agar backend bisa menyimpannya sebagai satu relasi/field `questionnaireAnswers`.
+      const questionnaireAnswers = {
+        expectedSalary,
+        qualification,
+        willingness,
+      };
       formData.append('jobId', job.id);
       formData.append('applicantName', applicantName);
       formData.append('applicantEmail', applicantEmail);
       formData.append('applicantPhone', applicantPhone);
       formData.append('applicantLocation', applicantLocation);
       formData.append('aiScreeningChoice', aiScreeningChoice);
+      // Screening AI kini wajib untuk semua pelamar, sehingga metode selalu 'ai'.
+      formData.append('screeningMethod', 'ai');
       formData.append('expectedSalary', expectedSalary);
       formData.append('qualification', qualification);
+      formData.append('questionnaireAnswers', JSON.stringify(questionnaireAnswers));
       formData.append('status', 'Masuk');
       if (willingness.length) formData.append('willingness', willingness.join(', '));
       if (coverText.trim()) formData.append('coverLetter', coverText.trim());
@@ -305,34 +317,30 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   key={label}
                   type="button"
                   onClick={() => idx <= step && setStep(idx)}
-                  className={`flex flex-col items-center text-center ${
-                    idx <= step ? 'cursor-pointer' : 'cursor-default opacity-50'
-                  }`}
+                  className={`flex flex-col items-center text-center ${idx <= step ? 'cursor-pointer' : 'cursor-default opacity-50'
+                    }`}
                 >
                   <div className="w-full flex items-center justify-center relative mb-2">
                     {idx > 0 && (
                       <div
-                        className={`absolute right-1/2 left-[-50%] h-[2px] ${
-                          idx <= step ? 'bg-[#e87d24]' : 'bg-white/20'
-                        }`}
+                        className={`absolute right-1/2 left-[-50%] h-[2px] ${idx <= step ? 'bg-[#e87d24]' : 'bg-white/20'
+                          }`}
                       />
                     )}
                     <div
-                      className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
-                        isDone
-                          ? 'bg-[#6fb34c] border-[#6fb34c] text-white'
-                          : isCurrent
+                      className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${isDone
+                        ? 'bg-[#6fb34c] border-[#6fb34c] text-white'
+                        : isCurrent
                           ? 'bg-[#e87d24] border-[#ffbe78] text-white'
                           : 'bg-[#14170f] border-white/25 text-white/55'
-                      }`}
+                        }`}
                     >
                       {isDone ? <FiCheck size={14} /> : idx + 1}
                     </div>
                   </div>
                   <span
-                    className={`text-[11px] sm:text-xs leading-tight ${
-                      isCurrent ? 'font-semibold text-white' : 'text-white/60'
-                    }`}
+                    className={`text-[11px] sm:text-xs leading-tight ${isCurrent ? 'font-semibold text-white' : 'text-white/60'
+                      }`}
                   >
                     {label}
                   </span>
@@ -417,11 +425,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   <p className="text-xs sm:text-[13px] text-slate-700 leading-relaxed">
                     Untuk memberikan proses rekrutmen yang paling efektif,{' '}
                     <span className="font-semibold text-slate-900">PT Tangga Hijau Kreasi (MOI Fresh)</span>{' '}
-                    dapat menggunakan kecerdasan buatan (AI) untuk menganalisis kesesuaian informasi kandidat dengan
+                    menggunakan kecerdasan buatan (AI) untuk menganalisis kesesuaian informasi kandidat dengan
                     persyaratan posisi yang Anda lamar. Keputusan akhir akan selalu diambil oleh tim rekrutmen kami
-                    setelah meninjau profil kandidat secara menyeluruh. Sebagai kandidat, Anda dapat memilih untuk tidak
-                    mengikuti proses screening AI ini, dan pilihan tersebut tidak akan berdampak negatif terhadap
-                    peluang Anda untuk diterima bekerja di PT Tangga Hijau Kreasi (MOI Fresh). Klik{' '}
+                    setelah meninjau profil kandidat secara menyeluruh. Seluruh pelamar mengikuti tahap screening AI
+                    ini sebagai bagian dari proses seleksi awal. Klik{' '}
                     <button
                       type="button"
                       onClick={() => setShowAiProcessModal(true)}
@@ -434,42 +441,22 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 </div>
               </div>
 
-              <div className="space-y-2.5 pt-1">
+              <div className="pt-1">
                 <label
-                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${
-                    aiScreeningChoice === 'agree'
-                      ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
+                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${aiScreeningAgreed
+                    ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
+                    : 'border-slate-200 hover:border-slate-300'
+                    }`}
                 >
                   <input
-                    type="radio"
-                    name="aiScreeningChoice"
-                    checked={aiScreeningChoice === 'agree'}
-                    onChange={() => setAiScreeningChoice('agree')}
-                    className="mt-0.5 accent-[#0b2a6f]"
+                    type="checkbox"
+                    checked={aiScreeningAgreed}
+                    onChange={(e) => setAiScreeningAgreed(e.target.checked)}
+                    className="mt-0.5 accent-[#0b2a6f] w-4 h-4 rounded"
                   />
                   <span className="text-xs sm:text-[13px] font-medium text-slate-800">
                     Saya mengerti dan bersedia melanjutkan proses lamaran dengan screening AI.
-                  </span>
-                </label>
-
-                <label
-                  className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${
-                    aiScreeningChoice === 'opt_out'
-                      ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                      : 'border-slate-200 hover:border-slate-300'
-                  }`}
-                >
-                  <input
-                    type="radio"
-                    name="aiScreeningChoice"
-                    checked={aiScreeningChoice === 'opt_out'}
-                    onChange={() => setAiScreeningChoice('opt_out')}
-                    className="mt-0.5 accent-[#0b2a6f]"
-                  />
-                  <span className="text-xs sm:text-[13px] font-medium text-slate-800">
-                    Saya memilih untuk tidak menggunakan screening AI (review manual oleh tim HR).
+                    <span className="text-red-600 font-bold"> *</span>
                   </span>
                 </label>
               </div>
@@ -652,8 +639,9 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             <div className="flex justify-end">
               <button
                 type="button"
+                disabled={!aiScreeningAgreed}
                 onClick={() => setStep(1)}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Lanjut <FiArrowRight size={15} />
               </button>
@@ -713,7 +701,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
               </label>
               <div className="space-y-2">
                 {[
-                  'Ya, bersedia di lokasi Semarang',
+                  'Ya, bersedia di semua outlet MOI Fresh',
                   'Ya, perjalanan domestik',
                   'Tidak',
                 ].map((opt) => (
@@ -1088,11 +1076,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   </p>
                   <p className="text-slate-700">
                     Metode Screening Awal:{' '}
-                    <span className="font-medium text-slate-900">
-                      {aiScreeningChoice === 'agree'
-                        ? 'Bersedia mengikuti screening AI'
-                        : 'Tidak menggunakan screening AI (Review manual oleh tim HR)'}
-                    </span>
+                    <span className="font-medium text-slate-900">Bersedia mengikuti screening AI</span>
                   </p>
                   <p className="text-slate-700">
                     Resumé: {resumeOption === 'upload' && resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Tidak disertakan'}
@@ -1102,10 +1086,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     {coverOption === 'upload'
                       ? coverFileName || 'Terunggah'
                       : coverOption === 'write'
-                      ? coverText
-                        ? 'Ditulis langsung'
-                        : 'Belum diisi'
-                      : 'Tidak disertakan'}
+                        ? coverText
+                          ? 'Ditulis langsung'
+                          : 'Belum diisi'
+                        : 'Tidak disertakan'}
                   </p>
                 </div>
                 <button
@@ -1143,8 +1127,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     {freshGrad
                       ? 'Baru masuk dunia kerja (Fresh Graduate)'
                       : careers.length > 0
-                      ? `${careers.length} riwayat karir`
-                      : 'Belum ditambahkan'}
+                        ? `${careers.length} riwayat karir`
+                        : 'Belum ditambahkan'}
                   </p>
                   <p className="text-slate-700">
                     Pendidikan: {educations.length > 0 ? educations.join(', ') : 'Belum ditambahkan'}
@@ -1209,8 +1193,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 {isAlreadyApplied
                   ? 'Sudah Dilamar'
                   : submitting
-                  ? 'Mengirim Lamaran…'
-                  : 'Kirim Lamaran Sekarang'}
+                    ? 'Mengirim Lamaran…'
+                    : 'Kirim Lamaran Sekarang'}
               </button>
             </div>
           </div>
@@ -1267,10 +1251,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 </p>
               </div>
               <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                <p className="font-semibold text-slate-900">3. Kebebasan Memilih (Opt-out)</p>
+                <p className="font-semibold text-slate-900">3. Kerahasiaan Data</p>
                 <p>
-                  Jika Anda memilih untuk tidak menggunakan screening AI, berkas Anda akan langsung ditinjau secara
-                  manual oleh tim HR tanpa mengurangi peluang Anda sedikit pun.
+                  Data lamaran Anda diproses secara aman dan hanya digunakan untuk keperluan rekrutmen PT Tangga Hijau
+                  Kreasi (MOI Fresh).
                 </p>
               </div>
             </div>

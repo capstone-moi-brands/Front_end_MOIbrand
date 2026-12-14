@@ -1,12 +1,61 @@
-import { formatIndoDate, syncVacancyFields } from "../data/jobs";
+import { formatIndoDate, getJobMeta, syncVacancyFields } from "../data/jobs";
 
 const BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:3000";
 
+// Origin backend tanpa akhiran `/api` — dipakai untuk membentuk URL absolut berkas
+// statis yang dikirim backend (mis. "/uploads/cv/nama.pdf") agar tombol "Buka Berkas
+// CV" bisa membukanya di tab baru. VITE_API_URL boleh berisi origin saja
+// (http://localhost:3000) maupun origin + "/api"; keduanya dinormalisasi di sini.
+export const API_BASE_URL = BASE_URL.replace(/\/api\/?$/i, "").replace(/\/+$/, "");
+
+// JWT hasil login disimpan agar bisa dilampirkan sebagai header
+// `Authorization: Bearer <token>` pada setiap request (mis. DELETE /api/jobs/:id).
+const AUTH_TOKEN_KEY = "moi_fresh_auth_token_v1";
+
+export function getAuthToken() {
+  try {
+    return localStorage.getItem(AUTH_TOKEN_KEY) || "";
+  } catch {
+    return "";
+  }
+}
+
+export function setAuthToken(token) {
+  try {
+    if (token) {
+      localStorage.setItem(AUTH_TOKEN_KEY, String(token));
+    } else {
+      localStorage.removeItem(AUTH_TOKEN_KEY);
+    }
+  } catch {
+    // Abaikan error storage (mode privat / kuota penuh)
+  }
+}
+
+// Backend dapat mengirim token dengan beberapa nama field berbeda.
+export function extractToken(result) {
+  return (
+    result?.token ||
+    result?.accessToken ||
+    result?.access_token ||
+    result?.jwt ||
+    result?.data?.token ||
+    result?.data?.accessToken ||
+    result?.data?.access_token ||
+    result?.data?.jwt ||
+    ""
+  );
+}
+
 export async function apiRequest(endpoint, options = {}) {
   const isFormData = options.body instanceof FormData;
+  const token = getAuthToken();
 
   const headers = {
     ...(isFormData ? {} : { "Content-Type": "application/json" }),
+    // Lampirkan Bearer token bila tersedia agar endpoint terproteksi (mis. hapus
+    // lowongan) diizinkan. Cookie HttpOnly tetap dikirim lewat `credentials`.
+    ...(token ? { Authorization: `Bearer ${token}` } : {}),
     ...options.headers,
   };
 
@@ -38,22 +87,35 @@ export function extractUser(result) {
 }
 
 export const authApi = {
-  register: (payload) =>
-    apiRequest("/api/auth/register", {
+  register: async (payload) => {
+    const result = await apiRequest("/api/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
-  login: (payload) =>
-    apiRequest("/api/auth/login", {
+    });
+    const token = extractToken(result);
+    if (token) setAuthToken(token);
+    return result;
+  },
+  login: async (payload) => {
+    const result = await apiRequest("/api/auth/login", {
       method: "POST",
       body: JSON.stringify(payload),
-    }),
+    });
+    const token = extractToken(result);
+    if (token) setAuthToken(token);
+    return result;
+  },
   me: () => apiRequest("/api/auth/user"),
   // Hapus sesi di server (clear HttpOnly cookie) sebelum state user dibersihkan.
-  logout: () =>
-    apiRequest("/api/auth/logout", {
-      method: "POST",
-    }),
+  logout: async () => {
+    try {
+      return await apiRequest("/api/auth/logout", {
+        method: "POST",
+      });
+    } finally {
+      setAuthToken("");
+    }
+  },
 };
 
 export const jobsApi = {
@@ -129,6 +191,12 @@ function formatSubmittedAt(value) {
 export function normalizeJob(raw) {
   if (!raw || typeof raw !== "object") return null;
 
+  const id = firstDefined(raw.id, raw._id, raw.jobId);
+  // Gabungkan metadata lokal yang tidak disimpan backend (kuota, terisi,
+  // prioritas, jadwal, auto-tutup) agar angka kuota yang diisi HRD tidak
+  // ter-reset menjadi 1 saat data dimuat ulang dari GET /api/jobs.
+  const meta = getJobMeta(id);
+
   let isOpen = true;
   if (typeof raw.isOpen === "boolean") {
     isOpen = raw.isOpen;
@@ -145,19 +213,22 @@ export function normalizeJob(raw) {
 
   return syncVacancyFields({
     ...raw,
-    id: firstDefined(raw.id, raw._id, raw.jobId),
+    id,
     name: firstDefined(raw.name, raw.brand, raw.brandName, raw.brand_name, raw.company, "MOI Brands"),
     roleTitle: firstDefined(raw.roleTitle, raw.role_title, raw.title, raw.position, raw.role, ""),
     company: firstDefined(raw.company, raw.companyName, raw.company_name, "PT Tangga Hijau Kreasi"),
     department: firstDefined(raw.department, raw.division, ""),
     isOpen,
-    priority: firstDefined(raw.priority, "new"),
-    totalSlot: firstDefined(raw.totalSlot, raw.total_slot, raw.slots, raw.quota, 1),
-    filledSlot: firstDefined(raw.filledSlot, raw.filled_slot, raw.filled, 0),
+    // Metadata lokal diprioritaskan (backend tidak menyimpan kolom kuota),
+    // lalu fallback ke field API, terakhir default (quota: 1).
+    priority: firstDefined(meta.priority, raw.priority, "new"),
+    totalSlot: firstDefined(meta.quota, raw.totalSlot, raw.total_slot, raw.slots, raw.quota, 1),
+    filledSlot: firstDefined(meta.filled, raw.filledSlot, raw.filled_slot, raw.filled, 0),
     remainingSlot: firstDefined(raw.remainingSlot, raw.remaining_slot),
-    openDateISO: firstDefined(raw.openDateISO, raw.open_date_iso, ""),
-    deadlineISO: firstDefined(raw.deadlineISO, raw.deadline_iso, ""),
+    openDateISO: firstDefined(meta.openDate, raw.openDateISO, raw.open_date_iso, ""),
+    deadlineISO: firstDefined(meta.closeDate, raw.deadlineISO, raw.deadline_iso, ""),
     deadline: firstDefined(raw.deadline, ""),
+    autoCloseByDeadline: firstDefined(meta.autoClose, raw.autoCloseByDeadline, raw.auto_close),
     workType: firstDefined(raw.workType, raw.work_type, raw.type, "Full time"),
     address: firstDefined(raw.address, raw.location, ""),
     postedAt: firstDefined(raw.postedAt, raw.posted_at, ""),
@@ -179,9 +250,123 @@ export function normalizeJobList(result) {
   return pickList(result, ["jobs", "items", "results"]).map(normalizeJob).filter(Boolean);
 }
 
+// Ambil nama berkas dari sebuah URL/path (mis. "/uploads/cv/nama.pdf" → "nama.pdf").
+function fileNameFromUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return "";
+  const clean = raw.split("?")[0].split("#")[0];
+  const segments = clean.split("/").filter(Boolean);
+  if (!segments.length) return "";
+  try {
+    return decodeURIComponent(segments[segments.length - 1]);
+  } catch {
+    return segments[segments.length - 1];
+  }
+}
+
+// Apakah nilai tampak seperti URL berkas: absolut (http/https) atau path relatif root.
+function isFileUrl(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  return /^https?:\/\//i.test(raw) || raw.startsWith("/");
+}
+
+// Ubah path relatif berkas dari backend (mis. "/uploads/cv/nama.pdf") menjadi URL
+// absolut memakai origin backend (API_BASE_URL tanpa "/api"), sehingga tombol
+// "Buka Berkas CV" bisa membukanya di tab baru. URL absolut dikembalikan apa adanya.
+export function resolveUploadUrl(url) {
+  const value = typeof url === "string" ? url.trim() : "";
+  if (!value) return "";
+  if (/^https?:\/\//i.test(value)) return value;
+  if (value.startsWith("/")) return `${API_BASE_URL}${value}`;
+  return "";
+}
+
 export function normalizeApplication(raw) {
   if (!raw || typeof raw !== "object") return null;
   const job = raw.job && typeof raw.job === "object" ? raw.job : {};
+  const cvFile = raw.cv && typeof raw.cv === "object" ? raw.cv : null;
+
+  // Path/URL berkas CV dari backend (mis. "/uploads/cv/nama.pdf" atau URL absolut).
+  const cvUrlCandidate = firstDefined(
+    raw.cvUrl,
+    raw.cv_url,
+    raw.resumeUrl,
+    raw.resume_url,
+    raw.fileUrl,
+    raw.file_url,
+    cvFile?.url,
+    cvFile?.path,
+    cvFile?.location,
+    ""
+  );
+  const cvUrl = isFileUrl(cvUrlCandidate) ? String(cvUrlCandidate).trim() : "";
+
+  // Relasi tunggal hasil screening AI: skor kecocokan 0-100, ringkasan/insight AI,
+  // dan status SCREENED. Backend dapat mengirimnya sebagai object `screeningResult`.
+  const screeningResultRaw =
+    raw.screeningResult && typeof raw.screeningResult === "object"
+      ? raw.screeningResult
+      : raw.screening_result && typeof raw.screening_result === "object"
+        ? raw.screening_result
+        : null;
+
+  const screeningScore = screeningResultRaw
+    ? firstDefined(
+        screeningResultRaw.score,
+        screeningResultRaw.matchScore,
+        screeningResultRaw.match_score,
+        screeningResultRaw.aiScore,
+        screeningResultRaw.ai_score,
+        screeningResultRaw.percentage,
+        screeningResultRaw.matchPercentage,
+        ""
+      )
+    : "";
+
+  const screeningInsight = screeningResultRaw
+    ? firstDefined(
+        screeningResultRaw.summary,
+        screeningResultRaw.insight,
+        screeningResultRaw.recommendation,
+        screeningResultRaw.analysis,
+        screeningResultRaw.review,
+        screeningResultRaw.notes,
+        screeningResultRaw.note,
+        ""
+      )
+    : "";
+
+  const screeningStatus = screeningResultRaw
+    ? firstDefined(screeningResultRaw.status, screeningResultRaw.state, "SCREENED")
+    : "";
+
+  // Adanya relasi screeningResult menandakan pelamar memakai screening AI, sehingga
+  // otomatis masuk kategori "AI" (bukan fallback "opt_out"/Review Manual HR).
+  const hasScreeningResult = Boolean(
+    screeningResultRaw &&
+      (screeningScore !== "" || String(screeningStatus).toUpperCase() === "SCREENED")
+  );
+
+  const screeningMethod = firstDefined(raw.screeningMethod, raw.screening_method);
+  const optOutScreening = firstDefined(
+    raw.optOutScreening,
+    raw.opt_out_screening,
+    raw.optOut,
+    raw.opt_out
+  );
+  // Screening AI kini menjadi default untuk semua pelamar. Kategori "opt_out"
+  // (Review Manual HR) hanya dipakai bila backend secara eksplisit menandai
+  // screeningMethod 'manual' atau optOutScreening === true — bukan sekadar karena
+  // screeningResult belum tersedia (masih null).
+  const isOptOut =
+    String(screeningMethod).toLowerCase() === "manual" || optOutScreening === true;
+  const explicitChoice = firstDefined(
+    raw.aiScreeningChoice,
+    raw.ai_screening_choice,
+    raw.screeningChoice,
+    raw.screening_choice,
+    isOptOut ? "opt_out" : "agree"
+  );
 
   return {
     ...raw,
@@ -207,24 +392,29 @@ export function normalizeApplication(raw) {
     jobId: firstDefined(raw.jobId, raw.job_id, job.id, ""),
     jobTitle: firstDefined(raw.jobTitle, raw.job_title, job.roleTitle, job.title, ""),
     brandName: firstDefined(raw.brandName, raw.brand_name, raw.brand, job.name, ""),
-    aiScreeningChoice: firstDefined(
-      raw.aiScreeningChoice,
-      raw.ai_screening_choice,
-      raw.screeningChoice,
-      raw.screening_choice,
-      "opt_out"
-    ),
+    aiScreeningChoice: hasScreeningResult ? "agree" : explicitChoice,
+    cvUrl,
     resumeFileName: firstDefined(
       raw.resumeFileName,
       raw.resume_file_name,
       raw.cvFileName,
       raw.cv_file_name,
-      raw.cvUrl,
-      raw.cv,
+      cvFile?.originalName,
+      cvFile?.filename,
+      cvFile?.name,
+      fileNameFromUrl(cvUrl),
       "Tidak disertakan"
     ),
     expectedSalary: firstDefined(raw.expectedSalary, raw.expected_salary, ""),
     qualification: firstDefined(raw.qualification, raw.education, ""),
+    screeningResult: screeningResultRaw
+      ? {
+          ...screeningResultRaw,
+          score: screeningScore,
+          insight: screeningInsight,
+          status: screeningStatus || "SCREENED",
+        }
+      : null,
     status: firstDefined(raw.status, "Masuk"),
     hrdNote: firstDefined(raw.hrdNote, raw.hrd_note, raw.note, ""),
     submittedAt: firstDefined(

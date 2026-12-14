@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   FiAlertTriangle,
+  FiBriefcase,
   FiEdit2,
   FiEyeOff,
   FiGlobe,
@@ -19,6 +20,7 @@ import {
   getVacancyHiddenReason,
   isDeadlineExpired,
   isVacancyPublished,
+  saveJobMeta,
 } from '../../data/jobs';
 import { GLASS_CARD_STYLE, getGlassEnterMotion } from './hrdTheme';
 
@@ -41,8 +43,10 @@ function HRDVacanciesTab({
   onOpenEditModal,
   onDeleteVacancy,
   onResetVacancies,
+  deleteError,
 }) {
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
+  const [deletingId, setDeletingId] = useState(null);
 
   const applicantCountByJob = applications.reduce((acc, app) => {
     acc[app.jobId] = (acc[app.jobId] || 0) + 1;
@@ -51,6 +55,44 @@ function HRDVacanciesTab({
 
   const hiddenCount = vacancies.filter((v) => !isVacancyPublished(v)).length;
   const fullCount = vacancies.filter((v) => v.remainingSlot === 0).length;
+
+  // Konfirmasi hapus: panggil API dulu. Bila gagal, baris tetap ada (dibatalkan UI).
+  const handleConfirmDelete = async (jobId) => {
+    setConfirmDeleteId(null);
+    setDeletingId(jobId);
+    try {
+      await onDeleteVacancy(jobId);
+    } finally {
+      setDeletingId(null);
+    }
+  };
+
+  // Kontrol +/- kuota pada kartu: backend tidak menyimpan kolom kuota, jadi nilai
+  // baru ikut disimpan ke metadata lokal (moi_job_meta_v1) agar tidak ter-reset
+  // menjadi 1 saat data dimuat ulang dari GET /api/jobs.
+  const handleDecreaseTotal = (job) => {
+    const nextTotal = Math.max(1, job.totalSlot - 1);
+    saveJobMeta(job.id, { quota: nextTotal, filled: Math.min(job.filledSlot, nextTotal) });
+    onAdjustTotalSlot(job.id, -1);
+  };
+
+  const handleIncreaseTotal = (job) => {
+    const nextTotal = Math.max(1, job.totalSlot + 1);
+    saveJobMeta(job.id, { quota: nextTotal, filled: Math.min(job.filledSlot, nextTotal) });
+    onAdjustTotalSlot(job.id, 1);
+  };
+
+  const handleDecreaseFilled = (job) => {
+    const nextFilled = Math.max(0, Math.min(job.totalSlot, job.filledSlot - 1));
+    saveJobMeta(job.id, { filled: nextFilled });
+    onAdjustFilledSlot(job.id, -1);
+  };
+
+  const handleIncreaseFilled = (job) => {
+    const nextFilled = Math.max(0, Math.min(job.totalSlot, job.filledSlot + 1));
+    saveJobMeta(job.id, { filled: nextFilled });
+    onAdjustFilledSlot(job.id, 1);
+  };
 
   return (
     <div className="space-y-5">
@@ -131,8 +173,36 @@ function HRDVacanciesTab({
         </div>
       </motion.div>
 
+      {/* Pesan error aksi hapus (mis. lowongan masih memiliki pelamar) */}
+      {deleteError && (
+        <motion.div
+          {...getGlassEnterMotion(1)}
+          role="alert"
+          className="flex items-start gap-2.5 rounded-2xl border border-rose-400/40 bg-rose-500/15 px-4 py-3 text-xs text-rose-100 backdrop-blur-xl"
+        >
+          <FiAlertTriangle size={15} className="mt-0.5 shrink-0 text-rose-300" />
+          <span className="leading-snug">{deleteError}</span>
+        </motion.div>
+      )}
+
       {/* Staggered Tinted Glass Cards Grid */}
-      {filteredVacancies.length === 0 ? (
+      {vacancies.length === 0 ? (
+        <motion.div
+          {...getGlassEnterMotion(1)}
+          style={GLASS_CARD_STYLE}
+          className="rounded-3xl border border-white/16 p-10 text-center flex flex-col items-center gap-3"
+        >
+          <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 flex items-center justify-center">
+            <FiBriefcase size={20} className="text-[#ef9c44]" />
+          </div>
+          <div className="space-y-1">
+            <p className="text-sm font-semibold text-white">Belum ada lowongan kerja</p>
+            <p className="text-xs text-white/60">
+              Tambahkan lowongan baru agar tampil di Kelola Lowongan dan Portal Pelamar.
+            </p>
+          </div>
+        </motion.div>
+      ) : filteredVacancies.length === 0 ? (
         <motion.div
           {...getGlassEnterMotion(1)}
           style={GLASS_CARD_STYLE}
@@ -198,23 +268,26 @@ function HRDVacanciesTab({
                     {confirmDeleteId === job.id ? (
                       <button
                         type="button"
-                        onClick={() => {
-                          onDeleteVacancy(job.id);
-                          setConfirmDeleteId(null);
-                        }}
-                        className="px-2.5 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-[10.5px] font-semibold text-rose-200 cursor-pointer"
+                        disabled={deletingId === job.id}
+                        onClick={() => handleConfirmDelete(job.id)}
+                        className="px-2.5 py-1 rounded-full bg-rose-500/25 border border-rose-400/50 text-[10.5px] font-semibold text-rose-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        Hapus?
+                        {deletingId === job.id ? 'Menghapus…' : 'Hapus?'}
                       </button>
                     ) : (
                       <button
                         type="button"
+                        disabled={deletingId === job.id}
                         onClick={() => setConfirmDeleteId(job.id)}
                         aria-label={`Hapus ${job.roleTitle}`}
                         title="Hapus posisi"
-                        className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-rose-500/20 border border-white/15 hover:border-rose-400/40 flex items-center justify-center text-white/75 hover:text-rose-200 cursor-pointer"
+                        className="w-8 h-8 rounded-full bg-white/[0.08] hover:bg-rose-500/20 border border-white/15 hover:border-rose-400/40 flex items-center justify-center text-white/75 hover:text-rose-200 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
-                        <FiTrash2 size={13} />
+                        {deletingId === job.id ? (
+                          <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-rose-200 animate-spin" />
+                        ) : (
+                          <FiTrash2 size={13} />
+                        )}
                       </button>
                     )}
 
@@ -318,7 +391,7 @@ function HRDVacanciesTab({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => onAdjustTotalSlot(job.id, -1)}
+                        onClick={() => handleDecreaseTotal(job)}
                         className="w-8 h-8 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 flex items-center justify-center text-white cursor-pointer"
                         aria-label="Kurangi kuota dibuka"
                       >
@@ -329,7 +402,7 @@ function HRDVacanciesTab({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onAdjustTotalSlot(job.id, 1)}
+                        onClick={() => handleIncreaseTotal(job)}
                         className="w-8 h-8 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 flex items-center justify-center text-white cursor-pointer"
                         aria-label="Tambah kuota dibuka"
                       >
@@ -345,7 +418,7 @@ function HRDVacanciesTab({
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
-                        onClick={() => onAdjustFilledSlot(job.id, -1)}
+                        onClick={() => handleDecreaseFilled(job)}
                         className="w-8 h-8 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 flex items-center justify-center text-white cursor-pointer"
                         aria-label="Kurangi jumlah terisi"
                       >
@@ -356,7 +429,7 @@ function HRDVacanciesTab({
                       </span>
                       <button
                         type="button"
-                        onClick={() => onAdjustFilledSlot(job.id, 1)}
+                        onClick={() => handleIncreaseFilled(job)}
                         className="w-8 h-8 rounded-lg bg-white/[0.08] hover:bg-white/[0.15] border border-white/15 flex items-center justify-center text-white cursor-pointer"
                         aria-label="Tambah jumlah terisi"
                       >

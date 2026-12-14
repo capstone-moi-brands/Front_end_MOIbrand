@@ -11,14 +11,17 @@ import {
   FiUser,
 } from 'react-icons/fi';
 import {
+  clearJobMeta,
   getDefaultVacancies,
   isDeadlineExpired,
   isScheduledBeforeOpen,
   isVacancyPublished,
+  jobMetaFromVacancy,
   loadApplications,
   loadVacancies,
   pushHrdNotification,
   saveApplications,
+  saveJobMeta,
   saveVacancies,
   subscribeRecruitmentSync,
   syncVacancyFields,
@@ -27,6 +30,7 @@ import {
   applicationsApi,
   jobsApi,
   normalizeApplicationList,
+  normalizeJob,
   normalizeJobList,
 } from '../services/api';
 import HRDSidebar from './hrd/HRDSidebar';
@@ -61,12 +65,15 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   );
   const [modalState, setModalState] = useState({ open: false, job: null });
   const [savedNotice, setSavedNotice] = useState('');
+  const [deleteError, setDeleteError] = useState('');
   const noticeTimerRef = useRef(null);
+  const deleteErrorTimerRef = useRef(null);
   const prevAppCountRef = useRef(applications.length);
 
   useEffect(() => {
     return () => {
       if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
+      if (deleteErrorTimerRef.current) clearTimeout(deleteErrorTimerRef.current);
     };
   }, []);
 
@@ -74,6 +81,13 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     setSavedNotice(msg);
     if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
     noticeTimerRef.current = setTimeout(() => setSavedNotice(''), 2800);
+  };
+
+  // Pesan error khusus aksi hapus lowongan (auto-dismiss agar tidak menutupi UI).
+  const showDeleteError = (msg) => {
+    setDeleteError(msg);
+    if (deleteErrorTimerRef.current) clearTimeout(deleteErrorTimerRef.current);
+    deleteErrorTimerRef.current = setTimeout(() => setDeleteError(''), 6000);
   };
 
   // Real-time listener: sync applications & vacancies when changed in another tab
@@ -185,6 +199,11 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
 
     if (target) {
       const willBeOpen = !target.isOpen;
+      if (willBeOpen) {
+        // Reopen dapat menambah kuota +1 (saat sebelumnya penuh) → simpan ke meta.
+        const nextTotal = target.remainingSlot === 0 ? target.filledSlot + 1 : target.totalSlot;
+        saveJobMeta(target.id, { quota: nextTotal });
+      }
       pushHrdNotification({
         type: willBeOpen ? 'open' : 'info',
         jobId: target.id,
@@ -242,6 +261,8 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     const target = vacancies.find((v) => v.id === id);
     let notice = 'Prioritas posisi diperbarui & tersinkron ke Portal';
 
+    saveJobMeta(id, { priority });
+
     updateVacancies((prev) =>
       prev.map((v) => (v.id === id ? { ...v, priority } : v))
     );
@@ -275,6 +296,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
 
   const handleDateRangeChange = (id, field, value) => {
     let msg = 'Jadwal pendaftaran diperbarui & tersinkron';
+    saveJobMeta(id, field === 'openDateISO' ? { openDate: value } : { closeDate: value });
     updateVacancies((prev) =>
       prev.map((v) => {
         if (v.id !== id) return v;
@@ -289,6 +311,8 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   };
 
   const handleToggleAutoClose = (id) => {
+    const target = vacancies.find((v) => v.id === id);
+    if (target) saveJobMeta(id, { autoClose: target.autoCloseByDeadline === false });
     updateVacancies(
       (prev) =>
         prev.map((v) =>
@@ -298,39 +322,90 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     );
   };
 
-  const handleSaveVacancyModal = (nextJob, isEditing) => {
-    updateVacancies(
-      (prev) =>
-        isEditing
-          ? prev.map((v) => (v.id === nextJob.id ? nextJob : v))
-          : [nextJob, ...prev],
-      isEditing
-        ? `Detail "${nextJob.roleTitle}" berhasil diperbarui`
-        : `Lowongan baru "${nextJob.roleTitle}" dipublikasikan`
-    );
+  const handleSaveVacancyModal = async (nextJob, isEditing) => {
+    if (isEditing) {
+      // Simpan kuota/slot & pengaturan lokal agar tidak ter-reset saat reload API.
+      const meta = jobMetaFromVacancy(nextJob);
+      if (meta) saveJobMeta(nextJob.id, meta);
+
+      updateVacancies(
+        (prev) => prev.map((v) => (v.id === nextJob.id ? nextJob : v)),
+        `Detail "${nextJob.roleTitle}" berhasil diperbarui`
+      );
+
+      if (isVacancyPublished(nextJob)) {
+        pushHrdNotification({
+          type: nextJob.priority === 'closing' ? 'closing' : 'open',
+          jobId: nextJob.id,
+          title: 'Pembaruan Info Lowongan',
+          message: `${nextJob.roleTitle} (${nextJob.name}) · Sisa ${nextJob.remainingSlot} dari ${nextJob.totalSlot} slot.`,
+        });
+      }
+
+      setModalState({ open: false, job: null });
+      return;
+    }
+
+    // Tambah lowongan: kirim POST /api/jobs lebih dulu (jobsApi.create otomatis
+    // melampirkan header `Authorization: Bearer <token>`). State lokal TIDAK
+    // diubah sebelum server mengonfirmasi, agar tidak ada item ber-ID timestamp
+    // lokal (mis. "job-...") maupun duplikat saat data terbaru dimuat.
+    const payload = {
+      title: nextJob.roleTitle,
+      brand: nextJob.name,
+      description: nextJob.jobDescription,
+      requirements: nextJob.specifications,
+      status: nextJob.isOpen ? 'open' : 'closed',
+    };
+
+    // Bila server menolak, error dilempar ke pemanggil (modal) untuk ditampilkan.
+    const result = await jobsApi.create(payload);
+    const created = normalizeJob(result?.job || result?.data?.job || result?.data || result);
+
+    // Simpan kuota/slot & pengaturan lokal SEBELUM memuat ulang dari API, agar
+    // normalizeJob() memakai metadata ini (backend tidak menyimpan kolom kuota).
+    const createdMeta = jobMetaFromVacancy(nextJob);
+    if (created?.id && createdMeta) saveJobMeta(created.id, createdMeta);
+
+    // Tarik data terbaru dari server agar daftar memakai ID & field dari backend.
+    await loadFromApi();
 
     if (isVacancyPublished(nextJob)) {
       pushHrdNotification({
         type: nextJob.priority === 'closing' ? 'closing' : 'open',
-        jobId: nextJob.id,
-        title: isEditing ? 'Pembaruan Info Lowongan' : 'Lowongan Baru Dibuka',
+        jobId: created?.id || nextJob.id,
+        title: 'Lowongan Baru Dibuka',
         message: `${nextJob.roleTitle} (${nextJob.name}) · Sisa ${nextJob.remainingSlot} dari ${nextJob.totalSlot} slot.`,
       });
     }
 
+    showSavedNotice(`Lowongan baru "${nextJob.roleTitle}" dipublikasikan`);
     setModalState({ open: false, job: null });
   };
 
-  const handleDeleteVacancy = (id) => {
+  const handleDeleteVacancy = async (id) => {
     const target = vacancies.find((v) => v.id === id);
-    updateVacancies(
-      (prev) => prev.filter((v) => v.id !== id),
-      target ? `Posisi "${target.roleTitle}" dihapus` : 'Posisi dihapus'
-    );
+    const label = target?.roleTitle ? `Posisi "${target.roleTitle}"` : 'Lowongan';
+
+    // Hapus di backend lebih dulu. Bila server menolak (mis. lowongan masih
+    // memiliki pelamar), pembatalan terjadi di UI: baris tidak ikut dihapus.
+    try {
+      await jobsApi.delete(id);
+    } catch (deleteErr) {
+      showDeleteError(
+        `Gagal menghapus ${label}: ${deleteErr?.message || 'terjadi kesalahan pada server.'}`
+      );
+      return false;
+    }
+
+    setDeleteError('');
+    updateVacancies((prev) => prev.filter((v) => v.id !== id), `${label} dihapus`);
+    return true;
   };
 
   const handleResetVacancies = () => {
     const defaults = getDefaultVacancies();
+    clearJobMeta();
     setVacancies(defaults);
     saveVacancies(defaults);
     showSavedNotice('12 posisi dikembalikan ke pengaturan awal & tersinkron');
@@ -363,6 +438,12 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       });
 
       if (nextStatus === 'Diterima' && prevStatus !== 'Diterima') {
+        const targetJob = vacancies.find((v) => v.id === targetApp.jobId);
+        if (targetJob) {
+          const nextFilled = targetJob.filledSlot + 1;
+          const nextTotal = Math.max(targetJob.totalSlot, nextFilled);
+          saveJobMeta(targetApp.jobId, { quota: nextTotal, filled: nextFilled });
+        }
         updateVacancies((prev) =>
           prev.map((v) => {
             if (v.id !== targetApp.jobId) return v;
@@ -382,6 +463,10 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       }
 
       if (prevStatus === 'Diterima' && nextStatus !== 'Diterima') {
+        const targetJob = vacancies.find((v) => v.id === targetApp.jobId);
+        if (targetJob) {
+          saveJobMeta(targetApp.jobId, { filled: Math.max(0, targetJob.filledSlot - 1) });
+        }
         updateVacancies((prev) =>
           prev.map((v) => {
             if (v.id !== targetApp.jobId) return v;
@@ -709,6 +794,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 onOpenEditModal={(job) => setModalState({ open: true, job })}
                 onDeleteVacancy={handleDeleteVacancy}
                 onResetVacancies={handleResetVacancies}
+                deleteError={deleteError}
               />
             )}
 

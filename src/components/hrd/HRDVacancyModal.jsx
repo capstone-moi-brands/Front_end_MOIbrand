@@ -41,13 +41,17 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       'Pendidikan minimal SMA/SMK sederajat.\nJujur, teliti, dan siap bekerja dalam tim.'
   );
   const [error, setError] = useState('');
+  const [saving, setSaving] = useState(false);
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
+    if (saving) return;
+
     if (!roleTitle.trim()) {
       setError('Nama posisi wajib diisi.');
       return;
     }
+    setError('');
 
     const safeTotal = Math.max(1, Number(totalSlot) || 1);
     const safeFilled = Math.min(safeTotal, Math.max(0, Number(filledSlot) || 0));
@@ -64,7 +68,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
 
     const nextJob = syncVacancyFields({
       ...(initialJob || {}),
-      id: initialJob?.id || `job-${Date.now()}`,
+      id: initialJob?.id,
       name: brandName,
       roleTitle: roleTitle.trim(),
       logo: brandMeta.logo,
@@ -107,7 +111,19 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       companySize: initialJob?.companySize || '50–200 karyawan',
     });
 
-    onSave(nextJob, isEditing);
+    setSaving(true);
+    try {
+      // Tambah lowongan memanggil POST /api/jobs di parent. Bila server menolak,
+      // error ditampilkan di modal ini dan modal tetap terbuka.
+      await onSave(nextJob, isEditing);
+    } catch (saveError) {
+      setError(
+        saveError?.message ||
+          'Gagal mempublikasikan lowongan ke server. Silakan coba lagi.'
+      );
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -351,10 +367,15 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
             </button>
             <button
               type="submit"
-              className="btn-orange inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-semibold text-white cursor-pointer"
+              disabled={saving}
+              className="btn-orange inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <FiSave size={13} />
-              {isEditing ? 'Simpan Perubahan' : 'Publikasikan Lowongan'}
+              {saving ? (
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+              ) : (
+                <FiSave size={13} />
+              )}
+              {saving ? 'Menyimpan…' : isEditing ? 'Simpan Perubahan' : 'Publikasikan Lowongan'}
             </button>
           </div>
         </form>
