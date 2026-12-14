@@ -11,7 +11,17 @@ import {
   FiStar,
   FiUser,
   FiZap,
+  FiX,
 } from 'react-icons/fi';
+import {
+  loadConversations,
+  upsertConversation,
+  deleteConversation,
+  buildConversationTitle,
+} from '../data/aiChats';
+
+// Jumlah percakapan terbaru yang tampil di grup "Riwayat"; sisanya masuk "Sebelumnya".
+const RECENT_LIMIT = 5;
 
 /* ─── Canned AI responses ─────────────────────────────────── */
 const aiResponses = {
@@ -107,21 +117,6 @@ const suggestions = [
   { icon: '☕', label: 'Apa itu Kopi Buah?' },
 ];
 
-/* ─── Sidebar history (mock) ──────────────────────────────── */
-const mockHistory = [
-  { id: 1, label: 'Tambah halaman AI chatbot', icon: FiStar, group: 'recent' },
-  { id: 2, label: 'Auth: gak bisa masuk tanpa daftar', icon: FiMessageSquare, group: 'recent' },
-  { id: 3, label: 'Tambah section Tentang MOI', icon: FiMessageSquare, group: 'recent' },
-  { id: 4, label: 'Background sesuaikan tema website', icon: FiMessageSquare, group: 'recent' },
-];
-
-const mockHistoryOlder = [
-  { id: 5, label: 'Form lamaran tanpa animasi glass', icon: FiClock },
-  { id: 6, label: 'Halaman detail & apply lowongan', icon: FiClock },
-  { id: 7, label: 'Portal Lowongan Kerja dashboard', icon: FiClock },
-  { id: 8, label: 'Pindah tombol ke bawah kiri', icon: FiClock },
-];
-
 /* ─── Message renderer (simple markdown-ish) ─────────────── */
 function MessageBubble({ msg }) {
   const isUser = msg.role === 'user';
@@ -207,16 +202,71 @@ function TypingIndicator() {
   );
 }
 
+/* ─── Sidebar history item ────────────────────────────────── */
+function HistoryItem({ item, older = false, active = false, onOpen, onDelete }) {
+  // Percakapan aktif ditandai bintang; sisanya pakai ikon pesan (baru) / jam (lama).
+  const Icon = active ? FiStar : older ? FiClock : FiMessageSquare;
+  return (
+    <div
+      className={`group w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs transition-all duration-200 ${
+        older ? 'text-white/50 hover:text-white hover:bg-white/[0.06]' : 'text-white/70 hover:text-white hover:bg-white/[0.07]'
+      } ${active ? (older ? 'bg-white/[0.08] text-white/80' : 'bg-white/[0.09] text-white') : ''}`}
+    >
+      <button
+        type="button"
+        onClick={onOpen}
+        className="flex-1 min-w-0 flex items-center gap-2.5 text-left cursor-pointer"
+        title={item.title}
+      >
+        <Icon
+          size={older ? 12 : 13}
+          className={`flex-shrink-0 ${
+            active ? 'text-[#e88a2e]/70' : older ? 'text-white/30' : 'text-white/40'
+          }`}
+        />
+        <span className="truncate">{item.title}</span>
+      </button>
+      <button
+        type="button"
+        onClick={onDelete}
+        aria-label="Hapus percakapan"
+        title="Hapus percakapan"
+        className="flex-shrink-0 text-white/25 hover:text-[#e88a2e] transition-colors cursor-pointer opacity-0 group-hover:opacity-100 focus:opacity-100"
+      >
+        <FiX size={13} />
+      </button>
+    </div>
+  );
+}
+
 /* ─── Main AIChatPage ─────────────────────────────────────── */
 function AIChatPage({ onClose, user }) {
   const [messages, setMessages] = useState([]);
   const [input, setInput] = useState('');
   const [isTyping, setIsTyping] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(true);
-  const [activeHistory, setActiveHistory] = useState(null);
   const [chatStarted, setChatStarted] = useState(false);
+  // Riwayat percakapan dinamis per user (bukan data dummy statis).
+  const [conversations, setConversations] = useState([]);
+  const [activeConversationId, setActiveConversationId] = useState(null);
+  const [searchQuery, setSearchQuery] = useState('');
   const messagesEndRef = useRef(null);
   const inputRef = useRef(null);
+  // Ref agar id percakapan & daftar pesan tetap segar di dalam callback async.
+  const conversationIdRef = useRef(null);
+  const messagesRef = useRef([]);
+
+  // Muat riwayat dari localStorage sesuai user yang sedang login. Saat user
+  // berganti (login/logout), sesi berjalan di-reset dan daftar dimuat ulang.
+  useEffect(() => {
+    setConversations(loadConversations(user));
+    messagesRef.current = [];
+    setMessages([]);
+    setChatStarted(false);
+    conversationIdRef.current = null;
+    setActiveConversationId(null);
+    setSearchQuery('');
+  }, [user]);
 
   useEffect(() => {
     if (messagesEndRef.current) {
@@ -224,21 +274,62 @@ function AIChatPage({ onClose, user }) {
     }
   }, [messages, isTyping]);
 
+  // Selaraskan daftar pesan dengan ref agar aman dipakai di setTimeout.
+  const applyMessages = useCallback((next) => {
+    messagesRef.current = next;
+    setMessages(next);
+  }, []);
+
+  // Simpan/perbarui percakapan aktif ke penyimpanan per user.
+  const persistConversation = useCallback(
+    (conversationId, nextMessages) => {
+      if (!conversationId || nextMessages.length === 0) return;
+      const firstUser = nextMessages.find((m) => m.role === 'user');
+      const list = upsertConversation(user, {
+        id: conversationId,
+        title: buildConversationTitle(firstUser?.text),
+        updatedAt: Date.now(),
+        messages: nextMessages,
+      });
+      setConversations(list);
+    },
+    [user]
+  );
+
   const sendMessage = useCallback(
     (text) => {
       const trimmed = text.trim();
       if (!trimmed || isTyping) return;
       setInput('');
       setChatStarted(true);
-      setMessages((prev) => [...prev, { id: Date.now(), role: 'user', text: trimmed }]);
+
+      // Buat sesi percakapan baru bila belum ada percakapan aktif.
+      if (!conversationIdRef.current) {
+        conversationIdRef.current = `chat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+        setActiveConversationId(conversationIdRef.current);
+      }
+      const conversationId = conversationIdRef.current;
+
+      const withUser = [
+        ...messagesRef.current,
+        { id: `u-${Date.now()}`, role: 'user', text: trimmed },
+      ];
+      applyMessages(withUser);
+      persistConversation(conversationId, withUser);
+
       setIsTyping(true);
       setTimeout(() => {
         const reply = getAIReply(trimmed);
+        const withAi = [
+          ...messagesRef.current,
+          { id: `a-${Date.now()}`, role: 'ai', text: reply },
+        ];
+        applyMessages(withAi);
         setIsTyping(false);
-        setMessages((prev) => [...prev, { id: Date.now() + 1, role: 'ai', text: reply }]);
+        persistConversation(conversationId, withAi);
       }, 900 + Math.random() * 600);
     },
-    [isTyping]
+    [isTyping, applyMessages, persistConversation]
   );
 
   const handleKeyDown = (e) => {
@@ -249,12 +340,45 @@ function AIChatPage({ onClose, user }) {
   };
 
   const handleNewChat = () => {
+    messagesRef.current = [];
     setMessages([]);
     setChatStarted(false);
-    setActiveHistory(null);
+    conversationIdRef.current = null;
+    setActiveConversationId(null);
     setInput('');
     inputRef.current?.focus();
   };
+
+  // Buka kembali salah satu percakapan dari sidebar.
+  const handleOpenConversation = (conversation) => {
+    if (!conversation || !Array.isArray(conversation.messages)) return;
+    conversationIdRef.current = conversation.id;
+    setActiveConversationId(conversation.id);
+    applyMessages(conversation.messages);
+    setChatStarted(conversation.messages.length > 0);
+    setInput('');
+  };
+
+  // Hapus satu percakapan dari riwayat.
+  const handleDeleteConversation = (conversationId) => {
+    const list = deleteConversation(user, conversationId);
+    setConversations(list);
+    if (conversationIdRef.current === conversationId) {
+      conversationIdRef.current = null;
+      setActiveConversationId(null);
+      applyMessages([]);
+      setChatStarted(false);
+    }
+  };
+
+  // Filter berdasarkan kata kunci "Cari percakapan", lalu pisahkan grup:
+  // "Riwayat" = percakapan terbaru (maks. RECENT_LIMIT), "Sebelumnya" = sisanya.
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredConversations = normalizedQuery
+    ? conversations.filter((item) => String(item.title || '').toLowerCase().includes(normalizedQuery))
+    : conversations;
+  const recentConversations = filteredConversations.slice(0, RECENT_LIMIT);
+  const olderConversations = filteredConversations.slice(RECENT_LIMIT);
 
   return (
     <div
@@ -301,13 +425,27 @@ function AIChatPage({ onClose, user }) {
               </button>
 
               {/* Search */}
-              <button
-                type="button"
-                className="btn-glass w-full flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm text-white/70 hover:text-white cursor-pointer"
-              >
-                <FiSearch size={15} />
-                Cari percakapan
-              </button>
+              <div className="btn-glass w-full flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm text-white/70 focus-within:text-white">
+                <FiSearch size={15} className="flex-shrink-0" />
+                <input
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="Cari percakapan"
+                  aria-label="Cari percakapan"
+                  className="flex-1 min-w-0 bg-transparent outline-none text-sm text-white placeholder-white/45"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    aria-label="Bersihkan pencarian"
+                    className="text-white/40 hover:text-white transition-colors cursor-pointer flex-shrink-0"
+                  >
+                    <FiX size={13} />
+                  </button>
+                )}
+              </div>
             </div>
 
             {/* Divider */}
@@ -315,48 +453,61 @@ function AIChatPage({ onClose, user }) {
 
             {/* Chat History */}
             <div className="flex-1 overflow-y-auto px-3 py-3 flex flex-col gap-1">
-              <p className="text-[10px] font-semibold text-white/35 uppercase tracking-widest px-2 mb-1">
-                Riwayat
-              </p>
-              {mockHistory.map((item) => {
-                const Icon = item.icon;
-                const isStar = Icon === FiStar;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveHistory(item.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs text-white/70 hover:text-white hover:bg-white/[0.07] transition-all duration-200 cursor-pointer ${
-                      activeHistory === item.id ? 'bg-white/[0.09] text-white' : ''
-                    }`}
-                  >
-                    <Icon size={13} className={`flex-shrink-0 ${isStar ? 'text-[#e88a2e]/70' : 'text-white/40'}`} />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+              {conversations.length === 0 ? (
+                <div className="px-3 py-8 text-center">
+                  <FiMessageSquare size={22} className="mx-auto text-white/25 mb-2.5" />
+                  <p className="text-[11px] text-white/45 leading-relaxed">
+                    Belum ada riwayat percakapan
+                  </p>
+                  <p className="text-[10px] text-white/25 leading-relaxed mt-1">
+                    Mulai dengan menekan “Chat Baru”
+                  </p>
+                </div>
+              ) : filteredConversations.length === 0 ? (
+                <div className="px-3 py-8 text-center">
+                  <p className="text-[11px] text-white/45 leading-relaxed">
+                    Tidak ada percakapan yang cocok
+                  </p>
+                </div>
+              ) : (
+                <>
+                  {recentConversations.length > 0 && (
+                    <>
+                      <p className="text-[10px] font-semibold text-white/35 uppercase tracking-widest px-2 mb-1">
+                        Riwayat
+                      </p>
+                      {recentConversations.map((item) => (
+                        <HistoryItem
+                          key={item.id}
+                          item={item}
+                          active={activeConversationId === item.id}
+                          onOpen={() => handleOpenConversation(item)}
+                          onDelete={() => handleDeleteConversation(item.id)}
+                        />
+                      ))}
+                    </>
+                  )}
 
-              {/* Older divider */}
-              <div className="mt-2 mx-2 border-t border-white/[0.05]" />
-              <p className="text-[10px] font-semibold text-white/30 uppercase tracking-widest px-2 mt-2 mb-1">
-                Sebelumnya
-              </p>
-              {mockHistoryOlder.map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => setActiveHistory(item.id)}
-                    className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-xl text-left text-xs text-white/50 hover:text-white hover:bg-white/[0.06] transition-all duration-200 cursor-pointer ${
-                      activeHistory === item.id ? 'bg-white/[0.08] text-white/80' : ''
-                    }`}
-                  >
-                    <Icon size={12} className="flex-shrink-0 text-white/30" />
-                    <span className="truncate">{item.label}</span>
-                  </button>
-                );
-              })}
+                  {olderConversations.length > 0 && (
+                    <>
+                      <div className="mt-2 mx-2 border-t border-white/[0.05]" />
+                      <p className="text-[10px] font-semibold text-white/30 uppercase tracking-widest px-2 mt-2 mb-1">
+                        Sebelumnya
+                      </p>
+                      {olderConversations.map((item) => (
+                        <HistoryItem
+                          key={item.id}
+                          item={item}
+                          older
+                          active={activeConversationId === item.id}
+                          onOpen={() => handleOpenConversation(item)}
+                          onDelete={() => handleDeleteConversation(item.id)}
+                        />
+                      ))}
+                    </>
+                  )}
+                </>
+              )}
             </div>
 
             {/* Sidebar Bottom */}
