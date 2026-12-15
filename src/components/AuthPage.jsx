@@ -356,15 +356,16 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                         value={loginPassword}
                         onChange={(e) => setLoginPassword(e.target.value)}
                         placeholder="Password"
-                        className="w-full pl-6 pr-8 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        className="w-full pl-6 pr-11 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowLoginPass((p) => !p)}
-                        aria-label="Toggle password"
-                        className="absolute right-0 top-1/2 -translate-y-1/2 text-white/45 hover:text-white cursor-pointer"
+                        aria-label={showLoginPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                        aria-pressed={showLoginPass}
+                        className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/55 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
                       >
-                        {showLoginPass ? <FiEyeOff size={14} /> : <FiEye size={14} />}
+                        {showLoginPass ? <FiEyeOff size={16} /> : <FiEye size={16} />}
                       </button>
                     </div>
 
@@ -440,15 +441,16 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                         value={signupPassword}
                         onChange={(e) => setSignupPassword(e.target.value)}
                         placeholder="Create Password"
-                        className="w-full pl-6 pr-8 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        className="w-full pl-6 pr-11 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
                       />
                       <button
                         type="button"
                         onClick={() => setShowSignupPass((p) => !p)}
-                        aria-label="Toggle password"
-                        className="absolute right-0 top-1/2 -translate-y-1/2 text-white/45 hover:text-white cursor-pointer"
+                        aria-label={showSignupPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                        aria-pressed={showSignupPass}
+                        className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/55 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
                       >
-                        {showSignupPass ? <FiEyeOff size={14} /> : <FiEye size={14} />}
+                        {showSignupPass ? <FiEyeOff size={16} /> : <FiEye size={16} />}
                       </button>
                     </div>
 
@@ -597,13 +599,24 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                       placeholder="Email Address"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
                     />
-                    <input
-                      type="password"
-                      value={loginPassword}
-                      onChange={(e) => setLoginPassword(e.target.value)}
-                      placeholder="Password"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showLoginPass ? 'text' : 'password'}
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        placeholder="Password"
+                        className="w-full pl-3.5 pr-12 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowLoginPass((p) => !p)}
+                        aria-label={showLoginPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                        aria-pressed={showLoginPass}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/60 hover:text-white active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                      >
+                        {showLoginPass ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+                      </button>
+                    </div>
                     {error && <p className="text-xs text-red-300">{error}</p>}
                     <button type="submit" disabled={isSubmitting} className="btn-orange w-full py-2.5 rounded-full text-sm font-semibold text-white disabled:opacity-60 disabled:cursor-not-allowed">
                       {isSubmitting ? 'Memproses…' : 'Sign In'}
@@ -626,13 +639,24 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                       placeholder="Email Address"
                       className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
                     />
-                    <input
-                      type="password"
-                      value={signupPassword}
-                      onChange={(e) => setSignupPassword(e.target.value)}
-                      placeholder="Create Password"
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                    />
+                    <div className="relative">
+                      <input
+                        type={showSignupPass ? 'text' : 'password'}
+                        value={signupPassword}
+                        onChange={(e) => setSignupPassword(e.target.value)}
+                        placeholder="Create Password"
+                        className="w-full pl-3.5 pr-12 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => setShowSignupPass((p) => !p)}
+                        aria-label={showSignupPass ? 'Sembunyikan password' : 'Tampilkan password'}
+                        aria-pressed={showSignupPass}
+                        className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/60 hover:text-white active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                      >
+                        {showSignupPass ? <FiEyeOff size={18} /> : <FiEye size={18} />}
+                      </button>
+                    </div>
                     {error && <p className="text-xs text-red-300">{error}</p>}
                     <button type="submit" disabled={isSubmitting} className="btn-orange w-full py-2.5 rounded-full text-sm font-semibold text-white disabled:opacity-60 disabled:cursor-not-allowed">
                       {isSubmitting ? 'Memproses…' : 'Sign Up'}
