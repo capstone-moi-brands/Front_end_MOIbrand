@@ -164,6 +164,56 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     reader.readAsDataURL(file);
   };
 
+  // Resumé: dua opsi saling eksklusif. Memilih "Jangan sertakan resume" juga
+  // mengosongkan file agar tidak ada status kontradiktif dengan area unggah.
+  const handleResumeOptionChange = (nextOption) => {
+    setResumeOption(nextOption);
+    if (nextOption === 'none') {
+      setResumeFileName('');
+      setResumeFile(null);
+      if (resumeInputRef.current) resumeInputRef.current.value = '';
+    }
+  };
+
+  const openResumePicker = () => {
+    setResumeOption('upload');
+    resumeInputRef.current?.click();
+  };
+
+  const handleResumeFileChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!(file instanceof File)) return;
+    setResumeFile(file);
+    setResumeFileName(file.name);
+    setResumeOption('upload');
+  };
+
+  const handleRemoveResume = () => {
+    setResumeFileName('');
+    setResumeFile(null);
+    if (resumeInputRef.current) resumeInputRef.current.value = '';
+  };
+
+  // Surat lamaran: metode unggah / tulis / tidak disertakan.
+  const openCoverPicker = () => {
+    setCoverOption('upload');
+    coverInputRef.current?.click();
+  };
+
+  const handleCoverFileChange = (event) => {
+    const file = event.target.files?.[0];
+    if (!(file instanceof File)) return;
+    setCoverFile(file);
+    setCoverFileName(file.name);
+    setCoverOption('upload');
+  };
+
+  const handleRemoveCover = () => {
+    setCoverFileName('');
+    setCoverFile(null);
+    if (coverInputRef.current) coverInputRef.current.value = '';
+  };
+
   const handleSubmit = async () => {
     if (submitting || isAlreadyApplied) return;
     setSubmitting(true);
@@ -211,13 +261,18 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       formData.append('questionnaireAnswers', JSON.stringify(questionnaireAnswers));
       formData.append('status', 'Masuk');
       if (willingness.length) formData.append('willingness', willingness.join(', '));
-      if (coverText.trim()) formData.append('coverLetter', coverText.trim());
+      // Hanya kirim surat lamaran sesuai metode yang aktif agar data tidak bertabrakan.
+      if (coverOption === 'write' && coverText.trim()) formData.append('coverLetter', coverText.trim());
       // Kontrak backend: router memakai uploadCV.single('cv') sehingga file PDF wajib
       // dikirim pada field "cv" sebagai objek File asli (bukan teks nama file).
-      if (resumeOption === 'upload' && resumeFile instanceof File) formData.append('cv', resumeFile);
-      // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
-      const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
-      if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
+      // Semua data CV hanya dikirim saat opsi unggah aktif, agar pilihan
+      // "Jangan sertakan resume" benar-benar tidak menyertakan CV/cvUrl.
+      if (resumeOption === 'upload') {
+        if (resumeFile instanceof File) formData.append('cv', resumeFile);
+        // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
+        const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
+        if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
+      }
       if (coverOption === 'upload' && coverFile instanceof File) formData.append('coverLetterFile', coverFile);
 
       await applicationsApi.create(formData);
@@ -468,8 +523,9 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 <h3 className="text-base font-semibold text-slate-900">Resumé</h3>
                 <button
                   type="button"
-                  onClick={() => resumeInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0b2a6f] hover:underline cursor-pointer"
+                  disabled={resumeOption === 'none'}
+                  onClick={openResumePicker}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0b2a6f] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                 >
                   <FiUpload size={13} /> Unggah
                 </button>
@@ -477,131 +533,197 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   ref={resumeInputRef}
                   type="file"
                   accept="application/pdf,.pdf"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f instanceof File) {
-                      setResumeFile(f);
-                      setResumeFileName(f.name);
-                      setResumeOption('upload');
-                    }
-                  }}
+                  onChange={handleResumeFileChange}
                   className="hidden"
                 />
               </div>
 
-              {resumeFileName && (
-                <label className="flex items-start gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer">
+              {/* Opsi 1: Unggah resumé */}
+              <div
+                className={`rounded-xl border transition-colors ${resumeOption === 'upload'
+                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
+                  : 'border-slate-200'
+                  }`}
+              >
+                <label className="flex items-start gap-3 p-3.5 cursor-pointer">
                   <input
                     type="radio"
                     name="resume"
                     checked={resumeOption === 'upload'}
-                    onChange={() => setResumeOption('upload')}
-                    className="mt-1 accent-[#0b2a6f]"
+                    onChange={() => handleResumeOptionChange('upload')}
+                    className="mt-0.5 accent-[#0b2a6f]"
                   />
-                  <div className="flex-1 min-w-0">
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xs sm:text-sm font-medium text-slate-900">Unggah resumé</span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">
+                      Lampirkan CV terbaru dalam format PDF.
+                    </span>
+                  </span>
+                </label>
+
+                <div
+                  className={`mx-3.5 mb-3.5 p-3 rounded-lg bg-slate-50 border border-slate-200 transition-opacity ${resumeOption === 'none' ? 'opacity-50' : ''
+                    }`}
+                >
+                  {resumeFileName ? (
                     <div className="flex items-center gap-2">
-                      <span className="px-2 py-0.5 rounded text-[10px] bg-slate-100 text-slate-700 font-semibold shrink-0">
-                        Utama
-                      </span>
-                      <span className="text-xs sm:text-sm font-medium text-slate-900 truncate">
+                      <FiFileText size={15} className="text-[#0b2a6f] shrink-0" />
+                      <span className="flex-1 min-w-0 text-xs font-medium text-slate-900 truncate">
                         {resumeFileName}
                       </span>
+                      <button
+                        type="button"
+                        disabled={resumeOption === 'none'}
+                        onClick={openResumePicker}
+                        className="px-2.5 py-1 rounded-md bg-white border border-slate-300 text-[11px] font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                      >
+                        Ganti
+                      </button>
+                      <button
+                        type="button"
+                        disabled={resumeOption === 'none'}
+                        onClick={handleRemoveResume}
+                        title="Hapus file"
+                        aria-label="Hapus file resume"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        <FiX size={16} />
+                      </button>
                     </div>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Klik &ldquo;Unggah&rdquo; untuk mengganti file CV (.pdf, .docx)
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setResumeFileName('');
-                      setResumeFile(null);
-                      setResumeOption('none');
-                      if (resumeInputRef.current) resumeInputRef.current.value = '';
-                    }}
-                    title="Hapus file"
-                    aria-label="Hapus file resume"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                  >
-                    <FiX size={16} />
-                  </button>
-                </label>
-              )}
+                  ) : (
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                      <button
+                        type="button"
+                        disabled={resumeOption === 'none'}
+                        onClick={openResumePicker}
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                      >
+                        <FiUpload size={13} /> Pilih file PDF
+                      </button>
+                      <span className="text-[11px] text-slate-500">
+                        {resumeOption === 'none'
+                          ? 'Unggahan dinonaktifkan. Pilih opsi "Unggah resumé" untuk mengaktifkan kembali.'
+                          : 'Belum ada file dipilih.'}
+                      </span>
+                    </div>
+                  )}
+                </div>
+              </div>
 
-              <label className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer">
+              {/* Opsi 2: Jangan sertakan resume */}
+              <label
+                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${resumeOption === 'none'
+                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
+                  : 'border-slate-200 hover:border-slate-300'
+                  }`}
+              >
                 <input
                   type="radio"
                   name="resume"
                   checked={resumeOption === 'none'}
-                  onChange={() => setResumeOption('none')}
+                  onChange={() => handleResumeOptionChange('none')}
                   className="accent-[#0b2a6f]"
                 />
-                <span className="text-xs sm:text-sm text-slate-700">Jangan sertakan resume</span>
+                <span className="text-xs sm:text-sm font-medium text-slate-700">Jangan sertakan resume</span>
               </label>
             </div>
 
             {/* Surat Lamaran */}
             <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
+              <div className="flex items-center justify-between gap-3">
                 <h3 className="text-base font-semibold text-slate-900">Surat lamaran</h3>
-                <button
-                  type="button"
-                  onClick={() => coverInputRef.current?.click()}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0b2a6f] hover:underline cursor-pointer"
-                >
-                  <FiUpload size={13} /> Unggah
-                </button>
+                <span className="text-[11px] font-medium text-slate-500 text-right">
+                  {coverOption === 'upload'
+                    ? coverFileName || 'Belum ada file'
+                    : coverOption === 'write'
+                      ? coverText.trim()
+                        ? 'Ditulis langsung'
+                        : 'Belum diisi'
+                      : 'Tidak disertakan'}
+                </span>
                 <input
                   ref={coverInputRef}
                   type="file"
                   accept=".pdf,.doc,.docx"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f instanceof File) {
-                      setCoverFile(f);
-                      setCoverFileName(f.name);
-                      setCoverOption('upload');
-                    }
-                  }}
+                  onChange={handleCoverFileChange}
                   className="hidden"
                 />
               </div>
 
-              {coverFileName && (
-                <label className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer">
+              {/* Opsi 1: Unggah surat lamaran */}
+              <div
+                className={`rounded-xl border transition-colors ${coverOption === 'upload'
+                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
+                  : 'border-slate-200'
+                  }`}
+              >
+                <label className="flex items-start gap-3 p-3.5 cursor-pointer">
                   <input
                     type="radio"
                     name="cover"
                     checked={coverOption === 'upload'}
                     onChange={() => setCoverOption('upload')}
-                    className="accent-[#0b2a6f]"
+                    className="mt-0.5 accent-[#0b2a6f]"
                   />
-                  <span className="flex-1 min-w-0 text-xs sm:text-sm text-slate-900 truncate">
-                    {coverFileName}
+                  <span className="flex-1 min-w-0">
+                    <span className="block text-xs sm:text-sm font-medium text-slate-900">
+                      Unggah surat lamaran
+                    </span>
+                    <span className="block text-[11px] text-slate-500 mt-0.5">
+                      Lampirkan berkas surat lamaran (.pdf, .doc, .docx).
+                    </span>
                   </span>
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.preventDefault();
-                      e.stopPropagation();
-                      setCoverFileName('');
-                      setCoverFile(null);
-                      if (coverOption === 'upload') setCoverOption('write');
-                      if (coverInputRef.current) coverInputRef.current.value = '';
-                    }}
-                    title="Hapus file"
-                    aria-label="Hapus file surat lamaran"
-                    className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                  >
-                    <FiX size={16} />
-                  </button>
                 </label>
-              )}
 
-              <div className="p-3.5 rounded-xl border border-slate-200 space-y-2.5">
-                <label className="flex items-center gap-3 cursor-pointer">
+                {coverOption === 'upload' && (
+                  <div className="mx-3.5 mb-3.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
+                    {coverFileName ? (
+                      <div className="flex items-center gap-2">
+                        <FiFileText size={15} className="text-[#0b2a6f] shrink-0" />
+                        <span className="flex-1 min-w-0 text-xs font-medium text-slate-900 truncate">
+                          {coverFileName}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={openCoverPicker}
+                          className="px-2.5 py-1 rounded-md bg-white border border-slate-300 text-[11px] font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                        >
+                          Ganti
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleRemoveCover}
+                          title="Hapus file"
+                          aria-label="Hapus file surat lamaran"
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
+                        >
+                          <FiX size={16} />
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={openCoverPicker}
+                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
+                        >
+                          <FiUpload size={13} /> Pilih file surat lamaran
+                        </button>
+                        <span className="text-[11px] text-slate-500">Belum ada file dipilih.</span>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+
+              {/* Opsi 2: Tulis surat lamaran */}
+              <div
+                className={`rounded-xl border transition-colors ${coverOption === 'write'
+                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
+                  : 'border-slate-200'
+                  }`}
+              >
+                <label className="flex items-center gap-3 p-3.5 cursor-pointer">
                   <input
                     type="radio"
                     name="cover"
@@ -609,29 +731,44 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     onChange={() => setCoverOption('write')}
                     className="accent-[#0b2a6f]"
                   />
-                  <span className="text-xs sm:text-sm text-slate-900">Tulis surat lamaran</span>
+                  <span className="text-xs sm:text-sm font-medium text-slate-900">Tulis surat lamaran</span>
                 </label>
                 {coverOption === 'write' && (
-                  <textarea
-                    rows={3}
-                    value={coverText}
-                    onChange={(e) => setCoverText(e.target.value)}
-                    placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
-                    className="w-full p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
-                  />
+                  <div className="px-3.5 pb-3.5">
+                    <textarea
+                      rows={3}
+                      value={coverText}
+                      onChange={(e) => setCoverText(e.target.value)}
+                      placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
+                      className="w-full p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                    />
+                  </div>
                 )}
               </div>
 
-              <label className="flex items-center gap-3 p-3.5 rounded-xl border border-slate-200 hover:border-slate-300 cursor-pointer">
+              {/* Opsi 3: Jangan sertakan surat lamaran */}
+              <label
+                className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${coverOption === 'none'
+                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
+                  : 'border-slate-200 hover:border-slate-300'
+                  }`}
+              >
                 <input
                   type="radio"
                   name="cover"
                   checked={coverOption === 'none'}
                   onChange={() => setCoverOption('none')}
-                  className="accent-[#0b2a6f]"
+                  className="mt-0.5 accent-[#0b2a6f]"
                 />
-                <span className="text-xs sm:text-sm text-slate-700">
-                  Jangan sertakan surat lamaran
+                <span className="flex-1 min-w-0">
+                  <span className="block text-xs sm:text-sm font-medium text-slate-700">
+                    Jangan sertakan surat lamaran
+                  </span>
+                  {coverOption === 'none' && (
+                    <span className="block text-[11px] text-slate-500 mt-0.5">
+                      Unggah dan tulis surat lamaran dinonaktifkan.
+                    </span>
+                  )}
                 </span>
               </label>
             </div>
@@ -1084,9 +1221,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   <p className="text-slate-700">
                     Surat lamaran:{' '}
                     {coverOption === 'upload'
-                      ? coverFileName || 'Terunggah'
+                      ? coverFile instanceof File
+                        ? coverFileName || coverFile.name
+                        : 'Belum ada file dipilih'
                       : coverOption === 'write'
-                        ? coverText
+                        ? coverText.trim()
                           ? 'Ditulis langsung'
                           : 'Belum diisi'
                         : 'Tidak disertakan'}
