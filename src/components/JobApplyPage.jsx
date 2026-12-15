@@ -91,9 +91,16 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const [coverText, setCoverText] = useState('');
 
   // Step 2: Jawab pertanyaan perusahaan MOI brand
-  const [expectedSalary, setExpectedSalary] = useState('Rp 3.5 Jt');
-  const [qualification, setQualification] = useState('Sarjana (S1)');
-  const [willingness, setWillingness] = useState(['Ya, bersedia di lokasi Semarang']);
+  const [expectedSalary, setExpectedSalary] = useState('');
+  const [qualification, setQualification] = useState('');
+  const [willingness, setWillingness] = useState([]);
+
+  // Validation error states
+  const [stepErrors, setStepErrors] = useState({});
+  const [careerError, setCareerError] = useState('');
+  const [eduError, setEduError] = useState('');
+  const [certError, setCertError] = useState('');
+  const [skillError, setSkillError] = useState('');
 
   // Step 3: Perbarui Profil
   const photoInputRef = useRef(null);
@@ -124,13 +131,38 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const [agreed, setAgreed] = useState(true);
 
   const toggleWillingness = (opt) => {
-    setWillingness((prev) =>
-      prev.includes(opt) ? prev.filter((item) => item !== opt) : [...prev, opt]
-    );
+    setWillingness((prev) => {
+      let next;
+      if (opt === 'Tidak') {
+        next = prev.includes('Tidak') ? [] : ['Tidak'];
+      } else {
+        const withoutNo = prev.filter((item) => item !== 'Tidak');
+        next = withoutNo.includes(opt)
+          ? withoutNo.filter((item) => item !== opt)
+          : [...withoutNo, opt];
+      }
+      if (next.length > 0) {
+        setStepErrors((e) => ({ ...e, willingness: '' }));
+      }
+      return next;
+    });
   };
 
   const handleSaveCareer = () => {
-    if (!careerPos.trim() || !careerCompany.trim()) return;
+    if (!careerPos.trim() || !careerCompany.trim()) {
+      setCareerError('Posisi pekerjaan dan nama perusahaan wajib diisi sebelum menyimpan.');
+      return;
+    }
+    if (careerStartMonth === 'Bulan' || careerStartYear === 'Tahun') {
+      setCareerError('Pilih bulan dan tahun mulai bekerja.');
+      return;
+    }
+    if (!stillWorking && (careerEndMonth === 'Bulan' || careerEndYear === 'Tahun')) {
+      setCareerError('Pilih bulan dan tahun selesai atau centang "Masih dalam jabatan ini".');
+      return;
+    }
+    setCareerError('');
+    setStepErrors((prev) => ({ ...prev, careers: '' }));
     setCareers((prev) => [
       ...prev,
       {
@@ -143,13 +175,26 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     ]);
     setCareerPos('');
     setCareerCompany('');
+    setCareerStartMonth('Bulan');
+    setCareerStartYear('Tahun');
+    setCareerEndMonth('Bulan');
+    setCareerEndYear('Tahun');
     setCareerDesc('');
     setStillWorking(false);
   };
 
   const handleAddSkill = () => {
     const val = skillInput.trim();
-    if (!val || skills.includes(val)) return;
+    if (!val) {
+      setSkillError('Masukkan nama keahlian terlebih dahulu.');
+      return;
+    }
+    if (skills.some((s) => s.toLowerCase() === val.toLowerCase())) {
+      setSkillError('Keahlian ini sudah ditambahkan.');
+      return;
+    }
+    setSkillError('');
+    setStepErrors((prev) => ({ ...prev, skills: '' }));
     setSkills((prev) => [...prev, val]);
     setSkillInput('');
   };
@@ -168,6 +213,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   // mengosongkan file agar tidak ada status kontradiktif dengan area unggah.
   const handleResumeOptionChange = (nextOption) => {
     setResumeOption(nextOption);
+    setStepErrors((prev) => ({ ...prev, resume: '' }));
     if (nextOption === 'none') {
       setResumeFileName('');
       setResumeFile(null);
@@ -183,9 +229,21 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const handleResumeFileChange = (event) => {
     const file = event.target.files?.[0];
     if (!(file instanceof File)) return;
+    const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
+    if (!isPdf) {
+      setStepErrors((prev) => ({ ...prev, resume: 'File Resumé harus berformat PDF (.pdf).' }));
+      if (resumeInputRef.current) resumeInputRef.current.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setStepErrors((prev) => ({ ...prev, resume: 'Ukuran file Resumé maksimal 5 MB.' }));
+      if (resumeInputRef.current) resumeInputRef.current.value = '';
+      return;
+    }
     setResumeFile(file);
     setResumeFileName(file.name);
     setResumeOption('upload');
+    setStepErrors((prev) => ({ ...prev, resume: '' }));
   };
 
   const handleRemoveResume = () => {
@@ -203,9 +261,24 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const handleCoverFileChange = (event) => {
     const file = event.target.files?.[0];
     if (!(file instanceof File)) return;
+    const isAllowed = /\.(pdf|doc|docx)$/i.test(file.name);
+    if (!isAllowed) {
+      setStepErrors((prev) => ({
+        ...prev,
+        cover: 'File surat lamaran harus berformat .pdf, .doc, atau .docx.',
+      }));
+      if (coverInputRef.current) coverInputRef.current.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setStepErrors((prev) => ({ ...prev, cover: 'Ukuran file surat lamaran maksimal 5 MB.' }));
+      if (coverInputRef.current) coverInputRef.current.value = '';
+      return;
+    }
     setCoverFile(file);
     setCoverFileName(file.name);
     setCoverOption('upload');
+    setStepErrors((prev) => ({ ...prev, cover: '' }));
   };
 
   const handleRemoveCover = () => {
@@ -214,8 +287,88 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     if (coverInputRef.current) coverInputRef.current.value = '';
   };
 
+  const validateStep = (targetStep) => {
+    const errors = {};
+
+    if (targetStep === 0) {
+      const phoneDigits = applicantPhone.replace(/\D/g, '');
+      if (!applicantName.trim() || !applicantLocation.trim() || phoneDigits.length < 8) {
+        errors.applicantInfo =
+          'Lengkapi nama lengkap, lokasi, dan nomor telepon yang valid (minimal 8 digit).';
+      }
+      if (!aiScreeningAgreed) {
+        errors.aiConsent =
+          'Centang persetujuan Pemberitahuan Proses Screening Awal (AI) terlebih dahulu.';
+      }
+      const hasExistingCv = typeof user?.cvUrl === 'string' && user.cvUrl.trim().length > 0;
+      if (resumeOption === 'upload' && !(resumeFile instanceof File) && !hasExistingCv) {
+        errors.resume =
+          'Pilih file Resumé (PDF) terlebih dahulu, atau pilih "Jangan sertakan resume".';
+      }
+      if (coverOption === 'upload' && !(coverFile instanceof File)) {
+        errors.cover =
+          'Unggah berkas surat lamaran atau pilih opsi "Tulis surat lamaran" / "Jangan sertakan surat lamaran".';
+      } else if (coverOption === 'write' && coverText.trim().length < 10) {
+        errors.cover =
+          'Tulis surat lamaran minimal 10 karakter, atau pilih "Jangan sertakan surat lamaran".';
+      }
+    }
+
+    if (targetStep === 1) {
+      if (!expectedSalary) {
+        errors.expectedSalary = 'Pilih ekspektasi gaji bulanan yang kamu inginkan.';
+      }
+      if (!qualification) {
+        errors.qualification = 'Pilih kualifikasi pendidikan yang kamu miliki.';
+      }
+      if (willingness.length === 0) {
+        errors.willingness = 'Pilih minimal satu jawaban terkait ketersediaan kerja/shift.';
+      }
+    }
+
+    if (targetStep === 2) {
+      if (!freshGrad && careers.length === 0) {
+        errors.careers =
+          'Centang "Saya baru masuk dunia kerja" atau simpan minimal 1 riwayat karir.';
+      }
+      if (educations.length === 0) {
+        errors.educations = 'Tambahkan minimal 1 riwayat pendidikan.';
+      }
+      if (skills.length === 0) {
+        errors.skills = 'Tambahkan minimal 1 keahlian.';
+      }
+    }
+
+    if (targetStep === 3 && !agreed) {
+      errors.agreed = 'Centang pernyataan kebenaran data sebelum mengirim lamaran.';
+    }
+
+    return errors;
+  };
+
+  const handleNextStep = (currentStep) => {
+    const errors = validateStep(currentStep);
+    if (Object.keys(errors).length > 0) {
+      setStepErrors(errors);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    setStepErrors({});
+    setStep(currentStep + 1);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const handleSubmit = async () => {
     if (submitting || isAlreadyApplied) return;
+    for (let s = 0; s <= 3; s += 1) {
+      const errors = validateStep(s);
+      if (Object.keys(errors).length > 0) {
+        setStepErrors(errors);
+        if (s < 3) setStep(s);
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        return;
+      }
+    }
     setSubmitting(true);
     setSubmitError('');
 
@@ -371,7 +524,12 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 <button
                   key={label}
                   type="button"
-                  onClick={() => idx <= step && setStep(idx)}
+                  onClick={() => {
+                    if (idx < step) {
+                      setStepErrors({});
+                      setStep(idx);
+                    }
+                  }}
                   className={`flex flex-col items-center text-center ${idx <= step ? 'cursor-pointer' : 'cursor-default opacity-50'
                     }`}
                 >
@@ -409,7 +567,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
         {step === 0 && (
           <div className="space-y-6">
             {/* Blue Applicant Banner synced with Registered Email */}
-            <div className="relative rounded-2xl p-5 sm:p-6 bg-[#071f4a] text-white shadow-sm overflow-hidden">
+            <div
+              className={`relative rounded-2xl p-5 sm:p-6 bg-[#071f4a] text-white shadow-sm overflow-hidden ${
+                stepErrors.applicantInfo ? 'ring-2 ring-rose-400' : ''
+              }`}
+            >
               <div className="absolute -bottom-10 -right-6 w-28 h-28 rounded-full border-[14px] border-[#e6007a] pointer-events-none" />
 
               <button
@@ -423,7 +585,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
 
               <div className="flex flex-col sm:flex-row sm:items-center gap-4">
                 <div className="w-16 h-16 rounded-xl bg-[#f5d5b8] text-[#1c1a17] font-bold text-2xl flex items-center justify-center shrink-0">
-                  {applicantName.charAt(0).toUpperCase()}
+                  {(applicantName.trim() || 'P').charAt(0).toUpperCase()}
                 </div>
 
                 {editingBanner ? (
@@ -431,20 +593,32 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <input
                       type="text"
                       value={applicantName}
-                      onChange={(e) => setApplicantName(e.target.value)}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white"
+                      onChange={(e) => {
+                        setApplicantName(e.target.value);
+                        setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
+                      }}
+                      placeholder="Nama lengkap *"
+                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white placeholder:text-white/50"
                     />
                     <input
                       type="text"
                       value={applicantLocation}
-                      onChange={(e) => setApplicantLocation(e.target.value)}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white"
+                      onChange={(e) => {
+                        setApplicantLocation(e.target.value);
+                        setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
+                      }}
+                      placeholder="Kota / lokasi *"
+                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white placeholder:text-white/50"
                     />
                     <input
                       type="text"
                       value={applicantPhone}
-                      onChange={(e) => setApplicantPhone(e.target.value)}
-                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white"
+                      onChange={(e) => {
+                        setApplicantPhone(e.target.value);
+                        setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
+                      }}
+                      placeholder="Nomor telepon *"
+                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white placeholder:text-white/50"
                     />
                     <div className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-xs text-blue-200 flex items-center">
                       {applicantEmail}
@@ -452,12 +626,12 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   </div>
                 ) : (
                   <div className="space-y-1">
-                    <h2 className="text-lg font-bold text-white">{applicantName}</h2>
+                    <h2 className="text-lg font-bold text-white">{applicantName || 'Belum diisi'}</h2>
                     <p className="text-xs text-blue-100/85 flex items-center gap-1.5">
-                      <FiMapPin size={12} /> {applicantLocation}
+                      <FiMapPin size={12} /> {applicantLocation || 'Belum diisi'}
                     </p>
                     <p className="text-xs text-blue-100/85 flex items-center gap-1.5">
-                      <FiPhone size={12} /> {applicantPhone}
+                      <FiPhone size={12} /> {applicantPhone || 'Belum diisi'}
                     </p>
                     <p className="text-xs text-white font-medium flex items-center gap-1.5">
                       <FiMail size={12} /> {applicantEmail}
@@ -465,10 +639,20 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   </div>
                 )}
               </div>
+
+              {stepErrors.applicantInfo && (
+                <p role="alert" className="mt-3 text-xs text-rose-200 bg-rose-500/25 border border-rose-300/40 rounded-lg px-3 py-1.5">
+                  {stepErrors.applicantInfo}
+                </p>
+              )}
             </div>
 
             {/* AI Screening Announcement (before document upload) */}
-            <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <div
+              className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-4 ${
+                stepErrors.aiConsent ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+              }`}
+            >
               <div className="flex items-start gap-3">
                 <div className="w-8 h-8 rounded-lg bg-[#071f4a]/10 text-[#071f4a] flex items-center justify-center shrink-0 mt-0.5">
                   <FiInfo size={16} />
@@ -496,17 +680,24 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 </div>
               </div>
 
-              <div className="pt-1">
+              <div className="pt-1 space-y-2">
                 <label
                   className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${aiScreeningAgreed
                     ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                    : 'border-slate-200 hover:border-slate-300'
+                    : stepErrors.aiConsent
+                      ? 'border-rose-400 bg-rose-50/60'
+                      : 'border-slate-200 hover:border-slate-300'
                     }`}
                 >
                   <input
                     type="checkbox"
                     checked={aiScreeningAgreed}
-                    onChange={(e) => setAiScreeningAgreed(e.target.checked)}
+                    onChange={(e) => {
+                      setAiScreeningAgreed(e.target.checked);
+                      if (e.target.checked) {
+                        setStepErrors((prev) => ({ ...prev, aiConsent: '' }));
+                      }
+                    }}
                     className="mt-0.5 accent-[#0b2a6f] w-4 h-4 rounded"
                   />
                   <span className="text-xs sm:text-[13px] font-medium text-slate-800">
@@ -514,21 +705,29 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <span className="text-red-600 font-bold"> *</span>
                   </span>
                 </label>
+                {stepErrors.aiConsent && (
+                  <p role="alert" className="text-xs font-medium text-rose-600">
+                    {stepErrors.aiConsent}
+                  </p>
+                )}
               </div>
             </div>
 
             {/* Resumé */}
-            <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-3">
-              <div className="flex items-center justify-between">
-                <h3 className="text-base font-semibold text-slate-900">Resumé</h3>
-                <button
-                  type="button"
-                  disabled={resumeOption === 'none'}
-                  onClick={openResumePicker}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0b2a6f] hover:underline cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                >
-                  <FiUpload size={13} /> Unggah
-                </button>
+            <div
+              className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-3 ${
+                stepErrors.resume ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+              }`}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <h3 className="text-base font-semibold text-slate-900">
+                  Resumé <span className="text-red-600">*</span>
+                </h3>
+                <span className="text-[11px] font-medium text-slate-500 text-right">
+                  {resumeOption === 'upload'
+                    ? resumeFileName || 'Belum ada file'
+                    : 'Tidak disertakan'}
+                </span>
                 <input
                   ref={resumeInputRef}
                   type="file"
@@ -626,12 +825,24 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 />
                 <span className="text-xs sm:text-sm font-medium text-slate-700">Jangan sertakan resume</span>
               </label>
+
+              {stepErrors.resume && (
+                <p role="alert" className="text-xs font-medium text-rose-600 pt-0.5">
+                  {stepErrors.resume}
+                </p>
+              )}
             </div>
 
             {/* Surat Lamaran */}
-            <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-3">
+            <div
+              className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-3 ${
+                stepErrors.cover ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+              }`}
+            >
               <div className="flex items-center justify-between gap-3">
-                <h3 className="text-base font-semibold text-slate-900">Surat lamaran</h3>
+                <h3 className="text-base font-semibold text-slate-900">
+                  Surat lamaran <span className="text-red-600">*</span>
+                </h3>
                 <span className="text-[11px] font-medium text-slate-500 text-right">
                   {coverOption === 'upload'
                     ? coverFileName || 'Belum ada file'
@@ -658,11 +869,14 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   }`}
               >
                 <label className="flex items-start gap-3 p-3.5 cursor-pointer">
-                  <input
+                    <input
                     type="radio"
                     name="cover"
                     checked={coverOption === 'upload'}
-                    onChange={() => setCoverOption('upload')}
+                    onChange={() => {
+                      setCoverOption('upload');
+                      setStepErrors((prev) => ({ ...prev, cover: '' }));
+                    }}
                     className="mt-0.5 accent-[#0b2a6f]"
                   />
                   <span className="flex-1 min-w-0">
@@ -728,7 +942,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     type="radio"
                     name="cover"
                     checked={coverOption === 'write'}
-                    onChange={() => setCoverOption('write')}
+                    onChange={() => {
+                      setCoverOption('write');
+                      setStepErrors((prev) => ({ ...prev, cover: '' }));
+                    }}
                     className="accent-[#0b2a6f]"
                   />
                   <span className="text-xs sm:text-sm font-medium text-slate-900">Tulis surat lamaran</span>
@@ -738,7 +955,12 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <textarea
                       rows={3}
                       value={coverText}
-                      onChange={(e) => setCoverText(e.target.value)}
+                      onChange={(e) => {
+                        setCoverText(e.target.value);
+                        if (e.target.value.trim().length >= 10) {
+                          setStepErrors((prev) => ({ ...prev, cover: '' }));
+                        }
+                      }}
                       placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
                       className="w-full p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
                     />
@@ -757,7 +979,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   type="radio"
                   name="cover"
                   checked={coverOption === 'none'}
-                  onChange={() => setCoverOption('none')}
+                  onChange={() => {
+                    setCoverOption('none');
+                    setStepErrors((prev) => ({ ...prev, cover: '' }));
+                  }}
                   className="mt-0.5 accent-[#0b2a6f]"
                 />
                 <span className="flex-1 min-w-0">
@@ -771,14 +996,37 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   )}
                 </span>
               </label>
+
+              {stepErrors.cover && (
+                <p role="alert" className="text-xs font-medium text-rose-600 pt-0.5">
+                  {stepErrors.cover}
+                </p>
+              )}
             </div>
+
+            {Object.values(stepErrors).some(Boolean) && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1"
+              >
+                <p className="font-semibold text-rose-800">
+                  Lengkapi bagian yang masih kosong sebelum lanjut ke tahap berikutnya:
+                </p>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {Object.values(stepErrors)
+                    .filter(Boolean)
+                    .map((msg) => (
+                      <li key={msg}>{msg}</li>
+                    ))}
+                </ul>
+              </div>
+            )}
 
             <div className="flex justify-end">
               <button
                 type="button"
-                disabled={!aiScreeningAgreed}
-                onClick={() => setStep(1)}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                onClick={() => handleNextStep(0)}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
               >
                 Lanjut <FiArrowRight size={15} />
               </button>
@@ -800,41 +1048,64 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
 
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2">
-                Berapa gaji bulanan yang kamu inginkan?
+                Berapa gaji bulanan yang kamu inginkan? <span className="text-red-600">*</span>
               </label>
               <select
                 value={expectedSalary}
-                onChange={(e) => setExpectedSalary(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0b2a6f]"
+                onChange={(e) => {
+                  setExpectedSalary(e.target.value);
+                  if (e.target.value) setStepErrors((prev) => ({ ...prev, expectedSalary: '' }));
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-lg bg-white border text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0b2a6f] ${
+                  stepErrors.expectedSalary ? 'border-rose-400' : 'border-slate-300'
+                }`}
               >
+                <option value="">-- Pilih gaji bulanan yang diinginkan --</option>
                 {SALARY_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
                 ))}
               </select>
+              {stepErrors.expectedSalary && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                  {stepErrors.expectedSalary}
+                </p>
+              )}
             </div>
 
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2">
-                Kualifikasi mana yang kamu miliki?
+                Kualifikasi mana yang kamu miliki? <span className="text-red-600">*</span>
               </label>
               <select
                 value={qualification}
-                onChange={(e) => setQualification(e.target.value)}
-                className="w-full px-3.5 py-2.5 rounded-lg bg-white border border-slate-300 text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0b2a6f]"
+                onChange={(e) => {
+                  setQualification(e.target.value);
+                  if (e.target.value) setStepErrors((prev) => ({ ...prev, qualification: '' }));
+                }}
+                className={`w-full px-3.5 py-2.5 rounded-lg bg-white border text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0b2a6f] ${
+                  stepErrors.qualification ? 'border-rose-400' : 'border-slate-300'
+                }`}
               >
+                <option value="">-- Pilih kualifikasi pendidikan --</option>
                 {QUALIFICATION_OPTIONS.map((opt) => (
                   <option key={opt} value={opt}>
                     {opt}
                   </option>
                 ))}
               </select>
+              {stepErrors.qualification && (
+                <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                  {stepErrors.qualification}
+                </p>
+              )}
             </div>
 
             <div>
               <label className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2.5">
-                Apakah kamu bersedia bepergian atau bekerja shift untuk pekerjaan ini saat dibutuhkan?
+                Apakah kamu bersedia bepergian atau bekerja shift untuk pekerjaan ini saat dibutuhkan?{' '}
+                <span className="text-red-600">*</span>
               </label>
               <div className="space-y-2">
                 {[
@@ -853,19 +1124,27 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   </label>
                 ))}
               </div>
+              {stepErrors.willingness && (
+                <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
+                  {stepErrors.willingness}
+                </p>
+              )}
             </div>
 
             <div className="pt-3 flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setStep(0)}
+                onClick={() => {
+                  setStepErrors({});
+                  setStep(0);
+                }}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 transition-colors cursor-pointer"
               >
                 <FiArrowLeft size={14} /> Kembali
               </button>
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => handleNextStep(1)}
                 className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
               >
                 Lanjut <FiArrowRight size={15} />
@@ -912,9 +1191,15 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             </div>
 
             {/* Riwayat Karir */}
-            <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+            <div
+              className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-4 ${
+                stepErrors.careers ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+              }`}
+            >
               <div>
-                <h3 className="text-base font-bold text-slate-900">Riwayat karir</h3>
+                <h3 className="text-base font-bold text-slate-900">
+                  Riwayat karir <span className="text-red-600">*</span>
+                </h3>
                 <p className="text-xs text-slate-500">Beri tahu perusahaan tentang pengalaman kamu</p>
               </div>
 
@@ -922,7 +1207,13 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 <input
                   type="checkbox"
                   checked={freshGrad}
-                  onChange={(e) => setFreshGrad(e.target.checked)}
+                  onChange={(e) => {
+                    setFreshGrad(e.target.checked);
+                    if (e.target.checked) {
+                      setCareerError('');
+                      setStepErrors((prev) => ({ ...prev, careers: '' }));
+                    }
+                  }}
                   className="accent-[#0b2a6f] w-4 h-4"
                 />
                 Saya baru masuk dunia kerja
@@ -1009,6 +1300,12 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     className="w-full p-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
                   />
 
+                  {careerError && (
+                    <p role="alert" className="text-xs font-medium text-rose-600">
+                      {careerError}
+                    </p>
+                  )}
+
                   <button
                     type="button"
                     onClick={handleSaveCareer}
@@ -1018,46 +1315,76 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   </button>
                 </div>
               )}
+
+              {stepErrors.careers && (
+                <p role="alert" className="text-xs font-medium text-rose-600">
+                  {stepErrors.careers}
+                </p>
+              )}
             </div>
 
             {/* Pendidikan, Lisensi & Keahlian */}
             <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
               <div>
-                <h3 className="text-sm font-bold text-slate-900">Pendidikan</h3>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Pendidikan <span className="text-red-600">*</span>
+                </h3>
                 {educations.map((ed, i) => (
                   <p key={i} className="text-xs text-slate-700 mt-1">• {ed}</p>
                 ))}
                 {showEduForm ? (
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="text"
-                      value={eduInput}
-                      onChange={(e) => setEduInput(e.target.value)}
-                      placeholder="Contoh: S1 Teknik Informatika - UDINUS (2025)"
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (eduInput.trim()) {
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={eduInput}
+                        onChange={(e) => {
+                          setEduInput(e.target.value);
+                          if (e.target.value.trim()) setEduError('');
+                        }}
+                        placeholder="Contoh: S1 Teknik Informatika - UDINUS (2025)"
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!eduInput.trim()) {
+                            setEduError('Nama pendidikan / institusi wajib diisi.');
+                            return;
+                          }
+                          setEduError('');
+                          setStepErrors((prev) => ({ ...prev, educations: '' }));
                           setEducations((p) => [...p, eduInput.trim()]);
                           setEduInput('');
                           setShowEduForm(false);
-                        }
-                      }}
-                      className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
-                    >
-                      Simpan
-                    </button>
+                        }}
+                        className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                    {eduError && (
+                      <p role="alert" className="text-xs font-medium text-rose-600">
+                        {eduError}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setShowEduForm(true)}
+                    onClick={() => {
+                      setEduError('');
+                      setShowEduForm(true);
+                    }}
                     className="mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
                   >
                     <FiPlus size={13} /> Tambah pendidikan
                   </button>
+                )}
+                {stepErrors.educations && (
+                  <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
+                    {stepErrors.educations}
+                  </p>
                 )}
               </div>
 
@@ -1067,32 +1394,48 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   <p key={i} className="text-xs text-slate-700 mt-1">• {cert}</p>
                 ))}
                 {showCertForm ? (
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="text"
-                      value={certInput}
-                      onChange={(e) => setCertInput(e.target.value)}
-                      placeholder="Contoh: Sertifikat Barista / Food Safety"
-                      className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => {
-                        if (certInput.trim()) {
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={certInput}
+                        onChange={(e) => {
+                          setCertInput(e.target.value);
+                          if (e.target.value.trim()) setCertError('');
+                        }}
+                        placeholder="Contoh: Sertifikat Barista / Food Safety"
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!certInput.trim()) {
+                            setCertError('Nama lisensi atau sertifikasi wajib diisi.');
+                            return;
+                          }
+                          setCertError('');
                           setCertificates((p) => [...p, certInput.trim()]);
                           setCertInput('');
                           setShowCertForm(false);
-                        }
-                      }}
-                      className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
-                    >
-                      Simpan
-                    </button>
+                        }}
+                        className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                    {certError && (
+                      <p role="alert" className="text-xs font-medium text-rose-600">
+                        {certError}
+                      </p>
+                    )}
                   </div>
                 ) : (
                   <button
                     type="button"
-                    onClick={() => setShowCertForm(true)}
+                    onClick={() => {
+                      setCertError('');
+                      setShowCertForm(true);
+                    }}
                     className="mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
                   >
                     <FiPlus size={13} /> Tambah lisensi atau sertifikasi
@@ -1101,7 +1444,9 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
               </div>
 
               <div className="pt-4 border-t border-slate-200">
-                <h3 className="text-sm font-bold text-slate-900">Keahlian</h3>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Keahlian <span className="text-red-600">*</span>
+                </h3>
                 <div className="mt-2 mb-3 flex items-center gap-2 text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2">
                   <FiInfo size={14} className="text-blue-700 shrink-0" />
                   Sangat disarankan menambahkan 5 keahlian atau lebih
@@ -1129,7 +1474,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   <input
                     type="text"
                     value={skillInput}
-                    onChange={(e) => setSkillInput(e.target.value)}
+                    onChange={(e) => {
+                      setSkillInput(e.target.value);
+                      if (e.target.value.trim()) setSkillError('');
+                    }}
                     onKeyDown={(e) => {
                       if (e.key === 'Enter') {
                         e.preventDefault();
@@ -1147,20 +1495,51 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <FiPlus size={13} /> Tambah keahlian
                   </button>
                 </div>
+                {skillError && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                    {skillError}
+                  </p>
+                )}
+                {stepErrors.skills && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                    {stepErrors.skills}
+                  </p>
+                )}
               </div>
             </div>
+
+            {Object.values(stepErrors).some(Boolean) && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1"
+              >
+                <p className="font-semibold text-rose-800">
+                  Lengkapi profil wajib berikut sebelum lanjut:
+                </p>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {Object.values(stepErrors)
+                    .filter(Boolean)
+                    .map((msg) => (
+                      <li key={msg}>{msg}</li>
+                    ))}
+                </ul>
+              </div>
+            )}
 
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={() => {
+                  setStepErrors({});
+                  setStep(1);
+                }}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer"
               >
                 <FiArrowLeft size={14} /> Kembali
               </button>
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => handleNextStep(2)}
                 className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white cursor-pointer"
               >
                 Lanjut <FiArrowRight size={15} />
@@ -1199,7 +1578,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 </div>
                 <button
                   type="button"
-                  onClick={() => setStep(0)}
+                  onClick={() => {
+                    setStepErrors({});
+                    setStep(0);
+                  }}
                   className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
                 >
                   Ubah
@@ -1292,13 +1674,21 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 <input
                   type="checkbox"
                   checked={agreed}
-                  onChange={(e) => setAgreed(e.target.checked)}
+                  onChange={(e) => {
+                    setAgreed(e.target.checked);
+                    if (e.target.checked) setStepErrors((prev) => ({ ...prev, agreed: '' }));
+                  }}
                   className="mt-0.5 accent-[#0b2a6f] w-4 h-4"
                 />
                 <span>
                   Saya menyatakan seluruh data dan dokumen lamaran yang dikirimkan adalah benar dan bersedia diproses oleh tim rekrutmen {job.company}.
                 </span>
               </label>
+              {stepErrors.agreed && (
+                <p role="alert" className="text-xs font-medium text-rose-600">
+                  {stepErrors.agreed}
+                </p>
+              )}
             </div>
 
             {submitError && (
@@ -1318,7 +1708,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => {
+                  setStepErrors({});
+                  setStep(2);
+                }}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer"
               >
                 <FiArrowLeft size={14} /> Kembali

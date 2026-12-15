@@ -36,119 +36,7 @@ function saveRememberedEmail(email) {
   }
 }
 
-function StandingLamp({ isOn, onToggle }) {
-  const [pulling, setPulling] = useState(false);
-
-  const handlePull = () => {
-    setPulling(true);
-    onToggle();
-    setTimeout(() => setPulling(false), 300);
-  };
-
-  return (
-    <div className="relative flex flex-col items-center select-none">
-      <p
-        className={`mb-4 text-[10px] sm:text-[11px] uppercase tracking-[0.26em] text-amber-200/80 text-center transition-opacity duration-300 ${
-          isOn ? 'opacity-50' : 'opacity-90'
-        }`}
-      >
-        {isOn ? 'Tarik tali untuk mematikan lampu' : 'Tarik tali lampu untuk login'}
-      </p>
-
-      <div className="relative w-[220px] sm:w-[250px] h-[290px] sm:h-[330px] flex items-center justify-center">
-        {/* Warm conical light beam when ON (pure opacity + scaleY, GPU smooth) */}
-        <div
-          style={{
-            transformOrigin: 'top center',
-            clipPath: 'polygon(36% 0%, 64% 0%, 100% 100%, 0% 100%)',
-            background:
-              'linear-gradient(180deg, rgba(255, 224, 150, 0.44) 0%, rgba(224, 155, 62, 0.18) 55%, rgba(140, 82, 24, 0.02) 100%)',
-            opacity: isOn ? 1 : 0,
-            transform: isOn ? 'scaleY(1)' : 'scaleY(0.86)',
-          }}
-          className="absolute top-[50px] sm:top-[56px] left-0 right-0 bottom-[16px] pointer-events-none transition-all duration-500 ease-out"
-        />
-
-        {/* Floor glow pool */}
-        <div
-          style={{
-            opacity: isOn ? 0.72 : 0.08,
-            transform: isOn ? 'scale(1)' : 'scale(0.75)',
-          }}
-          className="absolute bottom-[6px] w-[190px] sm:w-[220px] h-[26px] rounded-full bg-amber-400/35 blur-xl pointer-events-none transition-all duration-500 ease-out"
-        />
-
-        {/* Lamp Structure */}
-        <div
-          onClick={handlePull}
-          role="button"
-          tabIndex={0}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter' || e.key === ' ') {
-              e.preventDefault();
-              handlePull();
-            }
-          }}
-          aria-label={isOn ? 'Matikan lampu login' : 'Nyalakan lampu login'}
-          className="relative z-10 w-full h-full flex flex-col items-center justify-end pb-4 cursor-pointer group focus:outline-none"
-        >
-          {/* Disc Shade + Bulb */}
-          <div className="relative flex flex-col items-center">
-            <div className="w-4 h-1.5 rounded-t-full bg-neutral-700" />
-            <div className="w-[104px] sm:w-[118px] h-[10px] rounded-full bg-gradient-to-b from-[#2f2b25] to-[#161310] border border-white/15 shadow-lg relative z-20" />
-            <div
-              style={{
-                backgroundColor: isOn ? '#fff3c4' : '#3a352c',
-                boxShadow: isOn
-                  ? '0 0 28px 8px rgba(255, 214, 118, 0.85)'
-                  : '0 0 0px 0px rgba(0,0,0,0)',
-              }}
-              className="w-[46px] sm:w-[54px] h-[9px] -mt-[3px] rounded-b-full relative z-10 transition-all duration-300"
-            />
-
-            {/* Pull String & Bead — supports both click and drag-down pull */}
-            <motion.div
-              drag="y"
-              dragConstraints={{ top: 0, bottom: 36 }}
-              dragElastic={0.18}
-              dragSnapToOrigin
-              onDragEnd={(_, info) => {
-                if (info.offset.y > 10) {
-                  handlePull();
-                }
-              }}
-              onClick={(e) => {
-                e.stopPropagation();
-                handlePull();
-              }}
-              animate={{ y: pulling ? 18 : 0 }}
-              transition={{ type: 'spring', stiffness: 450, damping: 18 }}
-              whileHover={{ scale: 1.08 }}
-              whileTap={{ scale: 0.96 }}
-              className="absolute top-[8px] right-[12px] sm:right-[16px] px-2 pb-2 flex flex-col items-center z-30 cursor-grab active:cursor-grabbing"
-            >
-              <div className="w-[2px] h-[54px] sm:h-[60px] bg-gradient-to-b from-amber-200/75 to-amber-300/95" />
-              <div
-                className={`w-3.5 h-4.5 rounded-full bg-gradient-to-b from-[#f6c46d] to-[#d97e26] border border-amber-100/60 transition-shadow duration-300 ${
-                  isOn ? 'shadow-[0_0_10px_rgba(255,210,120,0.65)]' : 'animate-pulse shadow-[0_0_16px_rgba(255,198,92,0.9)]'
-                }`}
-              />
-            </motion.div>
-          </div>
-
-          {/* Slender Pole */}
-          <div className="w-[4px] h-[190px] sm:h-[220px] bg-gradient-to-r from-[#1d1c1a] via-[#403a32] to-[#171615] -mt-[4px]" />
-
-          {/* Flat Base */}
-          <div className="w-[74px] sm:w-[86px] h-[8px] rounded-full bg-gradient-to-b from-[#33302b] to-[#141312] border border-white/10 shadow-[0_8px_18px_rgba(0,0,0,0.85)]" />
-        </div>
-      </div>
-    </div>
-  );
-}
-
 function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
-  const [isLampOn, setIsLampOn] = useState(false);
   const [mode, setMode] = useState(initialMode);
   const [rememberedEmails, setRememberedEmails] = useState(loadRememberedEmails);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -235,16 +123,6 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
         }}
       />
 
-      {/* Extra warm green-amber room glow when lamp turns ON (pure opacity GPU transition) */}
-      <div
-        style={{
-          opacity: isLampOn ? 1 : 0,
-          background:
-            'radial-gradient(ellipse 55% 60% at 32% 48%, rgba(226, 154, 58, 0.22) 0%, rgba(54, 88, 32, 0.14) 48%, transparent 78%)',
-        }}
-        className="absolute inset-0 pointer-events-none transition-opacity duration-500 ease-out"
-      />
-
       {/* Top Bar */}
       <header className="relative z-30 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-5 flex items-center justify-between">
         <button
@@ -265,31 +143,13 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
       </header>
 
       {/* Main Stage */}
-      <main className="relative z-20 flex-1 max-w-[1260px] w-full mx-auto px-6 sm:px-10 py-6 flex flex-col lg:flex-row items-center justify-center gap-8 lg:gap-12">
-        {/* Lamp glides smoothly between center (when OFF) and left (when ON) using pure GPU transform */}
+      <main className="relative z-20 flex-1 max-w-[1260px] w-full mx-auto px-6 sm:px-10 py-6 flex items-center justify-center">
+        {/* Glassy Login Form V2 with Sliding Overlay Panel */}
         <motion.div
-          className={`relative z-30 flex items-center justify-center shrink-0 will-change-transform transition-transform duration-500 ease-[cubic-bezier(0.22,1,0.36,1)] ${
-            isLampOn ? 'lg:translate-x-0' : 'lg:translate-x-[364px]'
-          }`}
-        >
-          <StandingLamp
-            isOn={isLampOn}
-            onToggle={() => setIsLampOn((prev) => !prev)}
-          />
-        </motion.div>
-
-        {/* Glassy Login Form V2 with Sliding Overlay Panel (always mounted for zero-reflow 60fps fade/slide) */}
-        <motion.div
-          initial={false}
-          animate={{
-            opacity: isLampOn ? 1 : 0,
-            x: isLampOn ? 0 : 32,
-            scale: isLampOn ? 1 : 0.96,
-          }}
-          transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
-          className={`relative w-full max-w-[680px] rounded-3xl overflow-hidden border border-white/20 backdrop-blur-xl will-change-transform ${
-            isLampOn ? 'pointer-events-auto' : 'pointer-events-none select-none'
-          }`}
+          initial={{ opacity: 0, y: 14, scale: 0.97 }}
+          animate={{ opacity: 1, y: 0, scale: 1 }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="relative w-full max-w-[680px] rounded-3xl overflow-hidden border border-white/20 backdrop-blur-xl will-change-transform"
           style={{
             background:
               'linear-gradient(135deg, rgba(38, 62, 26, 0.38) 0%, rgba(28, 22, 16, 0.62) 52%, rgba(92, 48, 16, 0.38) 100%)',
@@ -297,7 +157,7 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
               '0 28px 80px rgba(0, 0, 0, 0.72), inset 0 1.5px 1px rgba(255, 255, 255, 0.28)',
           }}
         >
-              {/* Desktop Sliding 2-Panel Layout (matches Glassy Login Form V2 video) */}
+              {/* Desktop Sliding 2-Panel Layout */}
               <div className="hidden md:block relative h-[400px] w-full overflow-hidden">
                 {/* LEFT HALF: Sign In Form */}
                 <motion.div
@@ -307,7 +167,7 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                   }}
                   transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                   className={`absolute inset-y-0 left-0 w-1/2 p-8 flex flex-col justify-center ${
-                    isLampOn && mode === 'signin' ? 'pointer-events-auto z-10' : 'pointer-events-none z-0'
+                    mode === 'signin' ? 'pointer-events-auto z-10' : 'pointer-events-none z-0'
                   }`}
                 >
                   <h2 className="text-2xl font-bold text-white mb-3">Login</h2>
@@ -407,7 +267,7 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                   }}
                   transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
                   className={`absolute inset-y-0 right-0 w-1/2 p-8 flex flex-col justify-center ${
-                    isLampOn && mode === 'signup' ? 'pointer-events-auto z-10' : 'pointer-events-none z-0'
+                    mode === 'signup' ? 'pointer-events-auto z-10' : 'pointer-events-none z-0'
                   }`}
                 >
                   <h2 className="text-2xl font-bold text-white mb-4">Create Account</h2>
@@ -668,7 +528,7 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
       </main>
 
       <div className="relative z-20 py-3 text-center text-[11px] text-white/35">
-        MOI Fresh · Interactive Lamp Glassy Auth
+        MOI Fresh · Glassy Auth
       </div>
     </div>
   );

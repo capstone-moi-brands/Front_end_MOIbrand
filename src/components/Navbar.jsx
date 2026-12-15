@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
-import { FiMenu, FiX, FiLogOut, FiUser, FiZap } from 'react-icons/fi';
+import { FiMenu, FiX, FiLogOut, FiUser } from 'react-icons/fi';
 
 const navLinks = [
   { label: 'Home', href: '#home' },
@@ -43,7 +43,7 @@ function MoiFreshLogo() {
   );
 }
 
-function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut, onOpenAI }) {
+function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
 
@@ -87,20 +87,6 @@ function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut, onOpenAI }) {
           >
             Lowongan
             <span className="absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
-          </button>
-
-          {/* AI Button */}
-          <button
-            type="button"
-            onClick={onOpenAI}
-            aria-label="Buka MOI AI"
-            className="btn-glass relative flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-white/90 hover:text-white cursor-pointer group"
-          >
-            <div className="w-4 h-4 rounded-full bg-gradient-to-br from-[#6fb34c] to-[#e88a2e] flex items-center justify-center">
-              <FiZap size={9} className="text-white" />
-            </div>
-            <span className="text-[12.5px] font-semibold tracking-wide">AI</span>
-            <span className="absolute -top-1 -right-1 w-2 h-2 rounded-full bg-[#6fb34c] shadow-[0_0_6px_rgba(111,179,76,0.8)] animate-pulse" />
           </button>
 
           {/* Auth Buttons */}
@@ -148,17 +134,6 @@ function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut, onOpenAI }) {
 
         {/* Mobile Controls */}
         <div className="flex md:hidden items-center gap-4">
-          <button
-            type="button"
-            onClick={onOpenAI}
-            aria-label="Buka MOI AI"
-            className="relative flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/10 border border-white/20 text-white/90"
-          >
-            <FiZap size={13} className="text-[#6fb34c]" />
-            <span className="text-[11px] font-semibold">AI</span>
-            <span className="absolute -top-0.5 -right-0.5 w-1.5 h-1.5 rounded-full bg-[#6fb34c] animate-pulse" />
-          </button>
-
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}

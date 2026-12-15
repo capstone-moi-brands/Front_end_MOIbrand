@@ -9,7 +9,6 @@ import TeamSection from './components/TeamSection';
 import AuthPage from './components/AuthPage';
 import DashboardPage from './components/DashboardPage';
 import HRDDashboardPage from './components/HRDDashboardPage';
-import AIChatPage from './components/AIChatPage';
 import products from './data/products';
 import { isHrdUser } from './data/jobs';
 import { authApi, extractUser } from './services/api';
@@ -21,7 +20,6 @@ function App() {
   const [authModal, setAuthModal] = useState({ open: false, mode: 'signin' });
   const [showDashboard, setShowDashboard] = useState(false);
   const [previewApplicantPortal, setPreviewApplicantPortal] = useState(false);
-  const [showAI, setShowAI] = useState(false);
   const [user, setUser] = useState(null);
   const [sessionLoading, setSessionLoading] = useState(true);
   const [loginPromptOpen, setLoginPromptOpen] = useState(false);
@@ -169,48 +167,31 @@ function App() {
   }
 
   return (
-    <div className="relative w-full overflow-hidden" style={{ height: '100dvh' }}>
-      {/* Landing Page — slides left when showAI */}
-      <motion.div
-        animate={{ x: showAI ? '-100%' : '0%' }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="absolute inset-0 w-full overflow-y-auto bg-[#0a0d07] text-white"
-      >
-        <Navbar
-          user={user}
-          onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
-          onOpenDashboard={handleOpenLowongan}
-          onOpenAI={() => setShowAI(true)}
-          onSignOut={handleSignOut}
+    <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0a0d07] text-white">
+      <Navbar
+        user={user}
+        onOpenAuth={(mode) => setAuthModal({ open: true, mode })}
+        onOpenDashboard={handleOpenLowongan}
+        onSignOut={handleSignOut}
+      />
+
+      <main>
+        <Hero
+          products={products}
+          activeIndex={activeIndex}
+          onThumbnailClick={handleSelectProduct}
         />
 
-        <main>
-          <Hero
-            products={products}
-            activeIndex={activeIndex}
-            onThumbnailClick={handleSelectProduct}
-          />
+        <VariantsDetailSection
+          products={products}
+          activeIndex={activeIndex}
+          onSelectVariant={handleSelectProduct}
+        />
 
-          <VariantsDetailSection
-            products={products}
-            activeIndex={activeIndex}
-            onSelectVariant={handleSelectProduct}
-          />
+        <AboutMoiSection />
 
-          <AboutMoiSection />
-
-          <TeamSection />
-        </main>
-      </motion.div>
-
-      {/* AI Chat Page — slides in from the right */}
-      <motion.div
-        animate={{ x: showAI ? '0%' : '100%' }}
-        transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
-        className="absolute inset-0 w-full"
-      >
-        <AIChatPage onClose={() => setShowAI(false)} user={user} />
-      </motion.div>
+        <TeamSection />
+      </main>
 
       {/* Glassy WhatsApp-style Toast Notification when clicking Lowongan while logged out */}
       <AnimatePresence>
