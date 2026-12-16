@@ -324,7 +324,23 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
 
   const handleSaveVacancyModal = async (nextJob, isEditing) => {
     if (isEditing) {
-      // Simpan kuota/slot & pengaturan lokal agar tidak ter-reset saat reload API.
+      // Kirim perubahan detail (termasuk Deskripsi Tugas & Kualifikasi) ke backend
+      // lewat PUT /api/jobs/:id lebih dulu. Pemetaan field mengikuti payload
+      // POST /api/jobs: `description` (deskripsi tugas) & `requirements`
+      // (kualifikasi). Bila server menolak, error dilempar ke pemanggil (modal)
+      // untuk ditampilkan sementara modal tetap terbuka.
+      const payload = {
+        title: nextJob.roleTitle,
+        brand: nextJob.name,
+        description: nextJob.jobDescription,
+        requirements: nextJob.specifications,
+        status: nextJob.isOpen ? 'open' : 'closed',
+      };
+      await jobsApi.update(nextJob.id, payload);
+
+      // Server sudah mengonfirmasi: simpan kuota/slot & pengaturan lokal agar
+      // tidak ter-reset saat reload API, lalu perbarui state daftar lowongan di
+      // UI agar deskripsi & kualifikasi terbaru langsung tampil tanpa reload.
       const meta = jobMetaFromVacancy(nextJob);
       if (meta) saveJobMeta(nextJob.id, meta);
 

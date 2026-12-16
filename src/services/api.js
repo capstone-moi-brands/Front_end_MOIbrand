@@ -239,7 +239,11 @@ export function normalizeJob(raw) {
       : Array.isArray(raw.description)
         ? raw.description
         : [],
-    specifications: Array.isArray(raw.specifications) ? raw.specifications : [],
+    specifications: Array.isArray(raw.specifications)
+      ? raw.specifications
+      : Array.isArray(raw.requirements)
+        ? raw.requirements
+        : [],
     questionsPreview: Array.isArray(raw.questionsPreview) ? raw.questionsPreview : [],
     companyIndustry: firstDefined(raw.companyIndustry, "Food & Beverage · MOI Fresh Group"),
     companySize: firstDefined(raw.companySize, "50–200 karyawan"),
@@ -281,9 +285,24 @@ export function resolveUploadUrl(url) {
   return "";
 }
 
+// Deteksi nilai yang tersimpan sebagai string JSON array di database
+// (mis. '["poin 1","poin 2"]') dan kembalikan isi array-nya. Mengembalikan
+// null bila bukan JSON array valid agar pemanggil bisa memakai fallback lain.
+function parseJsonStringArray(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw.startsWith("[") || !raw.endsWith("]")) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
 // Ubah nilai mentah dari backend menjadi daftar string yang bersih. Mendukung
-// array string, array objek (mis. [{ text: "..." }]), maupun string tunggal /
-// multi-baris yang dipisah oleh baris baru atau karakter bullet.
+// array string, array objek (mis. [{ text: "..." }]), string JSON array dari
+// database (mis. '["a","b"]'), maupun string tunggal / multi-baris yang
+// dipisah oleh baris baru atau karakter bullet.
 function toCleanStringList(value) {
   if (Array.isArray(value)) {
     return value
@@ -311,6 +330,13 @@ function toCleanStringList(value) {
   }
 
   if (typeof value === "string") {
+    // Field seperti strengths, weaknesses, atau interviewQuestions kadang
+    // tersimpan sebagai string JSON array di database (mis. '["A","B"]').
+    // Parse lebih dulu agar setiap poin tampil sebagai bullet/nomor terpisah
+    // yang bersih tanpa tanda kurung siku `["..."]` mentah.
+    const parsedArray = parseJsonStringArray(value);
+    if (parsedArray) return toCleanStringList(parsedArray);
+
     return value
       .split(/\r?\n|[\u2022\u25CF\u25AA\u00B7]/)
       .map((line) => line.replace(/^\s*(?:[-*\u2013\u2014]|\d+[.)])\s*/, "").trim())
