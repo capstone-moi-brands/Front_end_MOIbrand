@@ -85,7 +85,6 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const [showAiProcessModal, setShowAiProcessModal] = useState(false);
   const resumeInputRef = useRef(null);
   const coverInputRef = useRef(null);
-  const [resumeOption, setResumeOption] = useState('upload');
   // Tanpa nama file default: CV dianggap terlampir hanya bila File PDF asli benar-benar dipilih.
   const [resumeFileName, setResumeFileName] = useState('');
   const [resumeFile, setResumeFile] = useState(null);
@@ -139,8 +138,12 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const isCoverTextTooShort = coverTextLength < COVER_TEXT_MIN;
   const isCoverTextTooLong = coverTextLength > COVER_TEXT_MAX;
   const isCoverTextValid = !isCoverTextTooShort && !isCoverTextTooLong;
-  // Tombol "Lanjut" terkunci bila opsi tulis dipilih tetapi panjang teks di luar rentang.
-  const coverBlocksNext = coverOption === 'write' && !isCoverTextValid;
+  // Tombol "Lanjut" terkunci bila metode surat lamaran belum valid: berkas belum
+  // dipilih (opsi unggah) atau panjang teks di luar rentang (opsi tulis).
+  const coverBlocksNext =
+    coverOption === 'upload' ? !(coverFile instanceof File) : !isCoverTextValid;
+  // Resumé wajib: tombol "Lanjut" terkunci sampai berkas PDF benar-benar diunggah.
+  const resumeBlocksNext = !(resumeFile instanceof File);
   // Warna penghitung: merah (tidak valid), kuning (mendekati batas maksimal), hijau (valid).
   const coverCounterClass = isCoverTextValid
     ? coverTextLength >= COVER_TEXT_MAX * 0.9
@@ -227,20 +230,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     reader.readAsDataURL(file);
   };
 
-  // Resumé: dua opsi saling eksklusif. Memilih "Jangan sertakan resume" juga
-  // mengosongkan file agar tidak ada status kontradiktif dengan area unggah.
-  const handleResumeOptionChange = (nextOption) => {
-    setResumeOption(nextOption);
-    setStepErrors((prev) => ({ ...prev, resume: '' }));
-    if (nextOption === 'none') {
-      setResumeFileName('');
-      setResumeFile(null);
-      if (resumeInputRef.current) resumeInputRef.current.value = '';
-    }
-  };
-
+  // Resumé hanya memiliki satu mekanisme wajib: unggah berkas CV PDF.
   const openResumePicker = () => {
-    setResumeOption('upload');
     resumeInputRef.current?.click();
   };
 
@@ -260,7 +251,6 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     }
     setResumeFile(file);
     setResumeFileName(file.name);
-    setResumeOption('upload');
     setStepErrors((prev) => ({ ...prev, resume: '' }));
   };
 
@@ -270,7 +260,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     if (resumeInputRef.current) resumeInputRef.current.value = '';
   };
 
-  // Surat lamaran: metode unggah / tulis / tidak disertakan.
+  // Surat lamaran: metode unggah / tulis (salah satu wajib terisi valid).
   const openCoverPicker = () => {
     setCoverOption('upload');
     coverInputRef.current?.click();
@@ -318,16 +308,19 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
         errors.aiConsent =
           'Centang persetujuan Pemberitahuan Proses Screening Awal (AI) terlebih dahulu.';
       }
-      const hasExistingCv = typeof user?.cvUrl === 'string' && user.cvUrl.trim().length > 0;
-      if (resumeOption === 'upload' && !(resumeFile instanceof File) && !hasExistingCv) {
+      // Resumé wajib diunggah dalam format PDF agar lamaran dapat dilanjutkan.
+      if (!(resumeFile instanceof File)) {
         errors.resume =
-          'Pilih file Resumé (PDF) terlebih dahulu, atau pilih "Jangan sertakan resume".';
+          'Unggah berkas Resumé (PDF) terlebih dahulu — dokumen ini wajib dilampirkan.';
       }
-      if (coverOption === 'upload' && !(coverFile instanceof File)) {
-        errors.cover =
-          'Unggah berkas surat lamaran atau pilih opsi "Tulis surat lamaran" / "Jangan sertakan surat lamaran".';
-      } else if (coverOption === 'write') {
-        // Opsi "Tulis surat lamaran": wajib 200–600 karakter. Opsi lain tidak diblokir.
+      if (coverOption === 'upload') {
+        // Opsi "Unggah surat lamaran": berkas (.pdf/.doc/.docx) wajib dipilih.
+        if (!(coverFile instanceof File)) {
+          errors.cover =
+            'Unggah berkas surat lamaran (.pdf, .doc, .docx) atau pilih opsi "Tulis surat lamaran".';
+        }
+      } else {
+        // Opsi "Tulis surat lamaran": wajib 200–600 karakter.
         if (isCoverTextTooShort) {
           errors.cover = `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`;
         } else if (isCoverTextTooLong) {
@@ -403,7 +396,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       jobTitle: job.roleTitle,
       brandName: job.name,
       aiScreeningChoice,
-      resumeFileName: resumeOption === 'upload' && resumeFile instanceof File ? resumeFileName : 'Tidak disertakan',
+      resumeFileName: resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Tidak disertakan',
       expectedSalary,
       qualification,
       status: 'Masuk',
@@ -440,14 +433,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       if (coverOption === 'write' && coverText.trim()) formData.append('coverLetter', coverText.trim());
       // Kontrak backend: router memakai uploadCV.single('cv') sehingga file PDF wajib
       // dikirim pada field "cv" sebagai objek File asli (bukan teks nama file).
-      // Semua data CV hanya dikirim saat opsi unggah aktif, agar pilihan
-      // "Jangan sertakan resume" benar-benar tidak menyertakan CV/cvUrl.
-      if (resumeOption === 'upload') {
-        if (resumeFile instanceof File) formData.append('cv', resumeFile);
-        // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
-        const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
-        if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
-      }
+      if (resumeFile instanceof File) formData.append('cv', resumeFile);
+      // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
+      const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
+      if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
       if (coverOption === 'upload' && coverFile instanceof File) formData.append('coverLetterFile', coverFile);
 
       await applicationsApi.create(formData);
@@ -746,9 +735,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                   Resumé <span className="text-red-600">*</span>
                 </h3>
                 <span className="text-[11px] font-medium text-slate-500 text-right">
-                  {resumeOption === 'upload'
-                    ? resumeFileName || 'Belum ada file'
-                    : 'Tidak disertakan'}
+                  {resumeFileName || 'Belum ada file'}
                 </span>
                 <input
                   ref={resumeInputRef}
@@ -759,33 +746,13 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 />
               </div>
 
-              {/* Opsi 1: Unggah resumé */}
-              <div
-                className={`rounded-xl border transition-colors ${resumeOption === 'upload'
-                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                  : 'border-slate-200'
-                  }`}
-              >
-                <label className="flex items-start gap-3 p-3.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="resume"
-                    checked={resumeOption === 'upload'}
-                    onChange={() => handleResumeOptionChange('upload')}
-                    className="mt-0.5 accent-[#0b2a6f]"
-                  />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-xs sm:text-sm font-medium text-slate-900">Unggah resumé</span>
-                    <span className="block text-[11px] text-slate-500 mt-0.5">
-                      Lampirkan CV terbaru dalam format PDF.
-                    </span>
-                  </span>
-                </label>
+              {/* Hanya satu mekanisme: unggah berkas CV PDF (wajib). */}
+              <p className="text-[11px] text-slate-500">
+                Lampirkan CV terbaru dalam format PDF. Berkas ini wajib dilampirkan — tombol Lanjut
+                aktif setelah PDF berhasil dipilih.
+              </p>
 
-                <div
-                  className={`mx-3.5 mb-3.5 p-3 rounded-lg bg-slate-50 border border-slate-200 transition-opacity ${resumeOption === 'none' ? 'opacity-50' : ''
-                    }`}
-                >
+              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200">
                   {resumeFileName ? (
                     <div className="flex items-center gap-2">
                       <FiFileText size={15} className="text-[#0b2a6f] shrink-0" />
@@ -794,19 +761,17 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                       </span>
                       <button
                         type="button"
-                        disabled={resumeOption === 'none'}
                         onClick={openResumePicker}
-                        className="px-2.5 py-1 rounded-md bg-white border border-slate-300 text-[11px] font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                        className="px-2.5 py-1 rounded-md bg-white border border-slate-300 text-[11px] font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
                       >
                         Ganti
                       </button>
                       <button
                         type="button"
-                        disabled={resumeOption === 'none'}
                         onClick={handleRemoveResume}
                         title="Hapus file"
                         aria-label="Hapus file resume"
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0 disabled:opacity-45 disabled:cursor-not-allowed"
+                        className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
                       >
                         <FiX size={16} />
                       </button>
@@ -815,39 +780,15 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                       <button
                         type="button"
-                        disabled={resumeOption === 'none'}
                         onClick={openResumePicker}
-                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+                        className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
                       >
                         <FiUpload size={13} /> Pilih file PDF
                       </button>
-                      <span className="text-[11px] text-slate-500">
-                        {resumeOption === 'none'
-                          ? 'Unggahan dinonaktifkan. Pilih opsi "Unggah resumé" untuk mengaktifkan kembali.'
-                          : 'Belum ada file dipilih.'}
-                      </span>
+                      <span className="text-[11px] text-slate-500">Belum ada file dipilih.</span>
                     </div>
                   )}
                 </div>
-              </div>
-
-              {/* Opsi 2: Jangan sertakan resume */}
-              <label
-                className={`flex items-center gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${resumeOption === 'none'
-                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                  : 'border-slate-200 hover:border-slate-300'
-                  }`}
-              >
-                <input
-                  type="radio"
-                  name="resume"
-                  checked={resumeOption === 'none'}
-                  onChange={() => handleResumeOptionChange('none')}
-                  className="accent-[#0b2a6f]"
-                />
-                <span className="text-xs sm:text-sm font-medium text-slate-700">Jangan sertakan resume</span>
-              </label>
-
               {stepErrors.resume && (
                 <p role="alert" className="text-xs font-medium text-rose-600 pt-0.5">
                   {stepErrors.resume}
@@ -868,11 +809,9 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 <span className="text-[11px] font-medium text-slate-500 text-right">
                   {coverOption === 'upload'
                     ? coverFileName || 'Belum ada file'
-                    : coverOption === 'write'
-                      ? coverText.trim()
-                        ? 'Ditulis langsung'
-                        : 'Belum diisi'
-                      : 'Tidak disertakan'}
+                    : coverText.trim()
+                      ? 'Ditulis langsung'
+                      : 'Belum diisi'}
                 </span>
                 <input
                   ref={coverInputRef}
@@ -1013,35 +952,6 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 )}
               </div>
 
-              {/* Opsi 3: Jangan sertakan surat lamaran */}
-              <label
-                className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${coverOption === 'none'
-                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                  : 'border-slate-200 hover:border-slate-300'
-                  }`}
-              >
-                <input
-                  type="radio"
-                  name="cover"
-                  checked={coverOption === 'none'}
-                  onChange={() => {
-                    setCoverOption('none');
-                    setStepErrors((prev) => ({ ...prev, cover: '' }));
-                  }}
-                  className="mt-0.5 accent-[#0b2a6f]"
-                />
-                <span className="flex-1 min-w-0">
-                  <span className="block text-xs sm:text-sm font-medium text-slate-700">
-                    Jangan sertakan surat lamaran
-                  </span>
-                  {coverOption === 'none' && (
-                    <span className="block text-[11px] text-slate-500 mt-0.5">
-                      Unggah dan tulis surat lamaran dinonaktifkan.
-                    </span>
-                  )}
-                </span>
-              </label>
-
               {stepErrors.cover && (
                 <p role="alert" className="text-xs font-medium text-rose-600 pt-0.5">
                   {stepErrors.cover}
@@ -1068,16 +978,23 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             )}
 
             <div className="flex flex-col items-end gap-2">
+              {resumeBlocksNext && (
+                <p role="alert" className="text-xs font-medium text-rose-600 text-right">
+                  Unggah berkas Resumé (PDF) terlebih dahulu.
+                </p>
+              )}
               {coverBlocksNext && (
                 <p role="alert" className="text-xs font-medium text-rose-600 text-right">
-                  {isCoverTextTooShort
-                    ? `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
-                    : `Surat lamaran maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
+                  {coverOption === 'upload'
+                    ? 'Unggah berkas surat lamaran (.pdf, .doc, .docx) terlebih dahulu.'
+                    : isCoverTextTooShort
+                      ? `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
+                      : `Surat lamaran maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
                 </p>
               )}
               <button
                 type="button"
-                disabled={coverBlocksNext}
+                disabled={coverBlocksNext || resumeBlocksNext}
                 onClick={() => handleNextStep(0)}
                 className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
@@ -1651,7 +1568,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <span className="font-medium text-slate-900">Bersedia mengikuti screening AI</span>
                   </p>
                   <p className="text-slate-700">
-                    Resumé: {resumeOption === 'upload' && resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Tidak disertakan'}
+                    Resumé: {resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Belum ada file dipilih'}
                   </p>
                   <p className="text-slate-700">
                     Surat lamaran:{' '}
@@ -1659,11 +1576,9 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                       ? coverFile instanceof File
                         ? coverFileName || coverFile.name
                         : 'Belum ada file dipilih'
-                      : coverOption === 'write'
-                        ? coverText.trim()
-                          ? 'Ditulis langsung'
-                          : 'Belum diisi'
-                        : 'Tidak disertakan'}
+                      : coverText.trim()
+                        ? 'Ditulis langsung'
+                        : 'Belum diisi'}
                   </p>
                 </div>
                 <button
