@@ -12,6 +12,7 @@ import {
   FiMail,
   FiMessageSquare,
   FiPhone,
+  FiRefreshCw,
   FiSearch,
   FiSend,
   FiUsers,
@@ -54,6 +55,26 @@ function ScreeningBulletList({ items, dotClassName = 'bg-white/60' }) {
   );
 }
 
+// Tombol "Hitung Ulang AI": memicu re-screen hasil screening AI pelamar dan
+// menampilkan indikator loading (spinner) selama proses berjalan.
+function RescreenAiButton({ onClick, loading, disabled }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={loading || disabled}
+      className="btn-glass inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold text-white cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+    >
+      {loading ? (
+        <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+      ) : (
+        <FiRefreshCw size={11} className="text-[#ef9c44]" />
+      )}
+      {loading ? 'Menghitung…' : 'Hitung Ulang AI'}
+    </button>
+  );
+}
+
 function HRDApplicantsTab({
   applications,
   filteredApplications,
@@ -66,6 +87,7 @@ function HRDApplicantsTab({
   onSelectApplicant,
   onStatusChange,
   onSendApplicantNote,
+  onRescreenApplicant,
   onJumpToVacancy,
 }) {
   const activeApplicant =
@@ -81,6 +103,33 @@ function HRDApplicantsTab({
   const setNoteDraft = (val) => {
     if (!activeApplicant) return;
     setNoteDrafts((prev) => ({ ...prev, [activeApplicant.id]: val }));
+  };
+
+  // Status proses "Hitung Ulang AI": id pelamar yang sedang diproses & pesan error
+  // (dikaitkan ke id pelamar agar tidak bocor ke pelamar lain saat berpindah).
+  const [rescreeningId, setRescreeningId] = useState(null);
+  const [rescreenError, setRescreenError] = useState({ id: null, message: '' });
+
+  const isRescreening = Boolean(activeApplicant && rescreeningId === activeApplicant.id);
+  const activeRescreenError =
+    activeApplicant && rescreenError.id === activeApplicant.id ? rescreenError.message : '';
+
+  const handleRescreen = async () => {
+    if (!activeApplicant || isRescreening) return;
+    const id = activeApplicant.id;
+    setRescreeningId(id);
+    setRescreenError({ id: null, message: '' });
+    try {
+      await onRescreenApplicant?.(id);
+    } catch (err) {
+      setRescreenError({
+        id,
+        message:
+          err?.message || 'Gagal menghitung ulang skrining AI. Silakan coba lagi.',
+      });
+    } finally {
+      setRescreeningId((prev) => (prev === id ? null : prev));
+    }
   };
 
   const matchedJob = activeApplicant
@@ -330,6 +379,26 @@ function HRDApplicantsTab({
 
                 {/* Panel Hasil AI Screening (skor kecocokan, status, ringkasan, kelebihan,
                     kekurangan, rekomendasi keputusan & saran pertanyaan wawancara) */}
+                {!hasScreeningResult && (
+                  <div className="p-4 rounded-2xl bg-white/[0.05] border border-white/12 flex flex-wrap items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/85">
+                        <FiCpu size={12} className="text-sky-300" />
+                        Hasil AI Screening belum tersedia
+                      </p>
+                      <p className="text-[10.5px] text-white/55 mt-0.5">
+                        Jalankan skrining AI untuk memperbarui skor &amp; detail kecocokan pelamar
+                        ini.
+                      </p>
+                    </div>
+                    <RescreenAiButton
+                      onClick={handleRescreen}
+                      loading={isRescreening}
+                      disabled={!onRescreenApplicant}
+                    />
+                  </div>
+                )}
+
                 {hasScreeningResult && (
                   <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/16 via-white/[0.05] to-white/[0.03] border border-sky-400/30 space-y-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -337,9 +406,16 @@ function HRDApplicantsTab({
                         <FiCpu size={13} className="text-sky-300" />
                         Hasil AI Screening
                       </span>
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-100 border border-sky-400/35">
-                        {screeningStatus || 'SCREENED'}
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <RescreenAiButton
+                          onClick={handleRescreen}
+                          loading={isRescreening}
+                          disabled={!onRescreenApplicant}
+                        />
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-100 border border-sky-400/35">
+                          {screeningStatus || 'SCREENED'}
+                        </span>
+                      </div>
                     </div>
 
                     <div className="space-y-1.5">
@@ -443,6 +519,15 @@ function HRDApplicantsTab({
                       </div>
                     )}
                   </div>
+                )}
+
+                {activeRescreenError && (
+                  <p
+                    role="alert"
+                    className="text-[10.5px] text-rose-200 bg-rose-500/15 border border-rose-400/30 rounded-lg px-3 py-1.5"
+                  >
+                    {activeRescreenError}
+                  </p>
                 )}
 
                 <div className="p-4 rounded-2xl bg-white/[0.06] border border-white/12 flex flex-wrap items-center justify-between gap-3">

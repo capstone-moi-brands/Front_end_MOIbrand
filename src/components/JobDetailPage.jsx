@@ -14,6 +14,21 @@ import {
 } from 'react-icons/fi';
 import { PRIORITY_META, isVacancyPublished } from '../data/jobs';
 
+// Pastikan sebuah field selalu berupa array string agar daftar bisa dirender
+// dengan aman, meski data dari cache/backend tersimpan sebagai teks multi-baris.
+function asList(value) {
+  if (Array.isArray(value)) {
+    return value.filter((item) => item !== undefined && item !== null && item !== '');
+  }
+  if (typeof value === 'string' && value.trim()) {
+    return value
+      .split(/\r?\n/)
+      .map((line) => line.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, '').trim())
+      .filter(Boolean);
+  }
+  return [];
+}
+
 function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
   const [saved, setSaved] = useState(false);
   const priorityInfo = PRIORITY_META[job.priority] || PRIORITY_META.new;
@@ -149,7 +164,7 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
               Keterampilan dan kredensial dari deskripsi pekerjaan
             </p>
             <div className="flex flex-wrap gap-2">
-              {job.skills.map((skill) => (
+              {asList(job.skills).map((skill) => (
                 <span
                   key={skill}
                   className="px-3 py-1 rounded-full text-xs font-medium bg-[#6fb34c]/15 text-[#a7e883] border border-[#6fb34c]/30"
@@ -164,7 +179,7 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
           <div>
             <h2 className="text-base font-semibold text-white mb-3">Job Description</h2>
             <ul className="space-y-2 text-xs sm:text-sm text-white/80 leading-relaxed">
-              {job.jobDescription.map((line) => (
+              {asList(job.jobDescription).map((line) => (
                 <li key={line} className="flex items-start gap-2.5">
                   <FiCheckCircle size={15} className="text-[#ef9c44] shrink-0 mt-0.5" />
                   <span>{line}</span>
@@ -177,7 +192,7 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
           <div>
             <h2 className="text-base font-semibold text-white mb-3">Specification</h2>
             <ul className="space-y-2 text-xs sm:text-sm text-white/80 leading-relaxed">
-              {job.specifications.map((spec) => (
+              {asList(job.specifications).map((spec) => (
                 <li key={spec} className="flex items-start gap-2.5">
                   <span className="w-1.5 h-1.5 rounded-full bg-[#6fb34c] shrink-0 mt-2" />
                   <span>{spec}</span>
@@ -195,7 +210,7 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
               Lamaran kamu akan mencakup pertanyaan-pertanyaan berikut:
             </p>
             <ul className="space-y-1.5 text-xs sm:text-sm text-white/80 list-disc list-inside">
-              {job.questionsPreview.map((q) => (
+              {asList(job.questionsPreview).map((q) => (
                 <li key={q}>{q}</li>
               ))}
             </ul>

@@ -28,10 +28,12 @@ import {
 } from '../data/jobs';
 import {
   applicationsApi,
+  extractRescreenScreeningResult,
   jobsApi,
   normalizeApplicationList,
   normalizeJob,
   normalizeJobList,
+  rescreenApplication,
 } from '../services/api';
 import HRDSidebar from './hrd/HRDSidebar';
 import HRDOverviewTab from './hrd/HRDOverviewTab';
@@ -49,6 +51,29 @@ const TOP_PILLS = [
   { id: 'divisions', label: 'Divisi' },
   { id: 'settings', label: 'Setelan' },
 ];
+
+// Payload lengkap untuk POST/PUT /api/jobs — memuat seluruh field lowongan
+// termasuk kolom database (department, quota, filledQuota, openDate, closeDate,
+// priority, jobType, location, isOpen) agar data tersimpan utuh di backend dan
+// tidak kembali kosong saat dimuat ulang lewat GET /api/jobs.
+function buildJobPayload(job) {
+  return {
+    title: job.roleTitle,
+    brand: job.name,
+    department: job.department,
+    quota: job.totalSlot,
+    filledQuota: job.filledSlot,
+    openDate: job.openDateISO,
+    closeDate: job.deadlineISO,
+    priority: job.priority,
+    jobType: job.workType,
+    location: job.address,
+    isOpen: job.isOpen,
+    description: job.jobDescription,
+    requirements: job.specifications,
+    status: job.isOpen ? 'open' : 'closed',
+  };
+}
 
 function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }) {
   const [activeTab, setActiveTab] = useState('overview');
@@ -324,18 +349,11 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
 
   const handleSaveVacancyModal = async (nextJob, isEditing) => {
     if (isEditing) {
-      // Kirim perubahan detail (termasuk Deskripsi Tugas & Kualifikasi) ke backend
-      // lewat PUT /api/jobs/:id lebih dulu. Pemetaan field mengikuti payload
-      // POST /api/jobs: `description` (deskripsi tugas) & `requirements`
-      // (kualifikasi). Bila server menolak, error dilempar ke pemanggil (modal)
-      // untuk ditampilkan sementara modal tetap terbuka.
-      const payload = {
-        title: nextJob.roleTitle,
-        brand: nextJob.name,
-        description: nextJob.jobDescription,
-        requirements: nextJob.specifications,
-        status: nextJob.isOpen ? 'open' : 'closed',
-      };
+      // Kirim seluruh field lowongan (jadwal, kuota, prioritas, tipe kerja,
+      // lokasi, status, deskripsi & kualifikasi) ke backend lewat
+      // PUT /api/jobs/:id. Bila server menolak, error dilempar ke pemanggil
+      // (modal) untuk ditampilkan sementara modal tetap terbuka.
+      const payload = buildJobPayload(nextJob);
       await jobsApi.update(nextJob.id, payload);
 
       // Server sudah mengonfirmasi: simpan kuota/slot & pengaturan lokal agar
@@ -366,20 +384,15 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     // melampirkan header `Authorization: Bearer <token>`). State lokal TIDAK
     // diubah sebelum server mengonfirmasi, agar tidak ada item ber-ID timestamp
     // lokal (mis. "job-...") maupun duplikat saat data terbaru dimuat.
-    const payload = {
-      title: nextJob.roleTitle,
-      brand: nextJob.name,
-      description: nextJob.jobDescription,
-      requirements: nextJob.specifications,
-      status: nextJob.isOpen ? 'open' : 'closed',
-    };
+    const payload = buildJobPayload(nextJob);
 
     // Bila server menolak, error dilempar ke pemanggil (modal) untuk ditampilkan.
     const result = await jobsApi.create(payload);
     const created = normalizeJob(result?.job || result?.data?.job || result?.data || result);
 
-    // Simpan kuota/slot & pengaturan lokal SEBELUM memuat ulang dari API, agar
-    // normalizeJob() memakai metadata ini (backend tidak menyimpan kolom kuota).
+    // Simpan kuota/slot & pengaturan lokal SEBELUM memuat ulang dari API. Metadata
+    // ini dipakai normalizeJob() sebagai fallback bila backend belum mengembalikan
+    // kolom kuota/jadwal (nilai dari database tetap diprioritaskan).
     const createdMeta = jobMetaFromVacancy(nextJob);
     if (created?.id && createdMeta) saveJobMeta(created.id, createdMeta);
 
@@ -531,6 +544,43 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     });
 
     showSavedNotice(`Info terkirim real-time ke ${targetApp.applicantName}`);
+  };
+
+  // Hitung ulang (re-screen) hasil screening AI untuk satu pelamar lewat
+  // POST /api/screening/:id/rescreen, lalu perbarui skor & detail hasil di state
+  // agar langsung tampil tanpa reload. Error dilempar ke pemanggil (tombol) untuk
+  // ditampilkan, sementara data hasil lama tetap utuh.
+  const handleRescreenApplicant = async (appId) => {
+    const targetApp = applications.find((a) => a.id === appId);
+    const result = await rescreenApplication(appId);
+    const screeningResult = extractRescreenScreeningResult(result);
+
+    if (!screeningResult) {
+      throw new Error(
+        result?.message || 'Server tidak mengembalikan hasil screening AI yang valid.'
+      );
+    }
+
+    const nowLabel = new Date().toLocaleTimeString('id-ID', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    setApplications((prev) => {
+      const next = prev.map((a) =>
+        a.id === appId
+          ? { ...a, screeningResult, aiScreeningChoice: 'agree', hrdUpdatedAt: nowLabel }
+          : a
+      );
+      prevAppCountRef.current = next.length;
+      saveApplications(next);
+      return next;
+    });
+
+    showSavedNotice(
+      `Skor AI ${targetApp?.applicantName || 'pelamar'} berhasil dihitung ulang`
+    );
+    return screeningResult;
   };
 
   const handleSendBroadcast = (message) => {
@@ -827,6 +877,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 onSelectApplicant={setSelectedApplicantId}
                 onStatusChange={handleStatusChange}
                 onSendApplicantNote={handleSendApplicantNote}
+                onRescreenApplicant={handleRescreenApplicant}
                 onJumpToVacancy={(roleTitle) => {
                   setActiveTab('vacancies');
                   setVacancyFilter('all');

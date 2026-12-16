@@ -153,6 +153,23 @@ export const applicationsApi = {
     }),
 };
 
+// Hitung ulang (re-screen) hasil screening AI untuk satu lamaran. Header
+// `Authorization: Bearer <token>` HRD dilampirkan otomatis oleh apiRequest dari
+// token hasil login. Respons mentah dikembalikan agar pemanggil menormalisasinya
+// lewat extractRescreenScreeningResult().
+export function rescreenApplication(applicationId) {
+  if (applicationId === undefined || applicationId === null || applicationId === "") {
+    return Promise.reject(new Error("applicationId wajib diisi untuk menghitung ulang AI."));
+  }
+  return apiRequest(`/api/screening/${encodeURIComponent(applicationId)}/rescreen`, {
+    method: "POST",
+  });
+}
+
+export const screeningApi = {
+  rescreen: rescreenApplication,
+};
+
 /* ------------------------------------------------------------------ */
 /* Normalizers: map backend responses into the shape the UI expects.    */
 /* ------------------------------------------------------------------ */
@@ -170,6 +187,36 @@ function pickList(result, keys) {
     if (Array.isArray(result?.data?.[key])) return result.data[key];
   }
   return [];
+}
+
+// Kembalikan daftar string dari nilai pertama yang benar-benar menghasilkan isi
+// (array string, array objek, string JSON array, maupun teks multi-baris).
+// Dipakai agar `description`/`requirements` dari backend yang dikirim sebagai
+// string multi-baris (\n) tetap terpecah menjadi array poin terpisah.
+function firstNonEmptyList(...values) {
+  for (const value of values) {
+    const list = toCleanStringList(value);
+    if (list.length) return list;
+  }
+  return [];
+}
+
+// Normalisasi sebuah nilai menjadi tanggal ISO (YYYY-MM-DD). Nilai yang tidak
+// diawali pola tanggal ISO (mis. label "31 Des 2026") menghasilkan "".
+function toISODateOnly(value) {
+  const raw = typeof value === "string" ? value.trim() : "";
+  if (!raw) return "";
+  const match = raw.match(/^\d{4}-\d{2}-\d{2}/);
+  return match ? match[0] : "";
+}
+
+// Ambil tanggal ISO pertama yang valid dari sekumpulan nilai kandidat.
+function firstISODate(...values) {
+  for (const value of values) {
+    const iso = toISODateOnly(value);
+    if (iso) return iso;
+  }
+  return "";
 }
 
 function formatSubmittedAt(value) {
@@ -192,9 +239,9 @@ export function normalizeJob(raw) {
   if (!raw || typeof raw !== "object") return null;
 
   const id = firstDefined(raw.id, raw._id, raw.jobId);
-  // Gabungkan metadata lokal yang tidak disimpan backend (kuota, terisi,
-  // prioritas, jadwal, auto-tutup) agar angka kuota yang diisi HRD tidak
-  // ter-reset menjadi 1 saat data dimuat ulang dari GET /api/jobs.
+  // Metadata lokal (kuota, terisi, prioritas, jadwal, auto-tutup) hanya dipakai
+  // sebagai FALLBACK bila kolom terkait belum tersedia dari backend, sehingga
+  // nilai dari database selalu diutamakan (tidak tertimpa default lokal).
   const meta = getJobMeta(id);
 
   let isOpen = true;
@@ -211,40 +258,75 @@ export function normalizeJob(raw) {
     }
   }
 
+  // Kolom kuota dari database (`quota`/`filledQuota`) diutamakan; metadata lokal
+  // hanya dipakai bila backend belum menyediakannya. Nilai dikonversi ke angka
+  // agar `syncVacancyFields` menghitung sisa slot dengan benar.
+  const quotaValue = Number(
+    firstDefined(raw.quota, raw.totalSlot, raw.total_slot, raw.slots, raw.slot, meta.quota)
+  );
+  const filledValue = Number(
+    firstDefined(
+      raw.filledQuota,
+      raw.filled_quota,
+      raw.filledSlot,
+      raw.filled_slot,
+      raw.filled,
+      meta.filled
+    )
+  );
+
   return syncVacancyFields({
     ...raw,
     id,
     name: firstDefined(raw.name, raw.brand, raw.brandName, raw.brand_name, raw.company, "MOI Brands"),
     roleTitle: firstDefined(raw.roleTitle, raw.role_title, raw.title, raw.position, raw.role, ""),
     company: firstDefined(raw.company, raw.companyName, raw.company_name, "PT Tangga Hijau Kreasi"),
-    department: firstDefined(raw.department, raw.division, ""),
+    department: firstDefined(raw.department, raw.division, raw.divisi, ""),
     isOpen,
-    // Metadata lokal diprioritaskan (backend tidak menyimpan kolom kuota),
-    // lalu fallback ke field API, terakhir default (quota: 1).
-    priority: firstDefined(meta.priority, raw.priority, "new"),
-    totalSlot: firstDefined(meta.quota, raw.totalSlot, raw.total_slot, raw.slots, raw.quota, 1),
-    filledSlot: firstDefined(meta.filled, raw.filledSlot, raw.filled_slot, raw.filled, 0),
+    // Kolom `status` dari backend ikut dipetakan (mis. "open"/"closed"/"active"),
+    // dengan fallback turunan dari isOpen agar nilainya selalu konsisten.
+    status: firstDefined(raw.status, raw.state, isOpen ? "open" : "closed"),
+    // Field dari database (priority, quota/filledQuota, openDate/closeDate,
+    // jobType, location) dipetakan lebih dulu, baru fallback metadata lokal,
+    // terakhir default — sehingga nilai backend tidak tertimpa default lokal.
+    priority: firstDefined(raw.priority, meta.priority, "new"),
+    totalSlot: Number.isFinite(quotaValue) ? quotaValue : 1,
+    filledSlot: Number.isFinite(filledValue) ? filledValue : 0,
     remainingSlot: firstDefined(raw.remainingSlot, raw.remaining_slot),
-    openDateISO: firstDefined(meta.openDate, raw.openDateISO, raw.open_date_iso, ""),
-    deadlineISO: firstDefined(meta.closeDate, raw.deadlineISO, raw.deadline_iso, ""),
+    openDateISO: firstISODate(raw.openDate, raw.openDateISO, raw.open_date_iso, raw.open_date, meta.openDate),
+    deadlineISO: firstISODate(
+      raw.closeDate,
+      raw.close_date,
+      raw.deadlineISO,
+      raw.deadline_iso,
+      raw.deadline,
+      meta.closeDate
+    ),
     deadline: firstDefined(raw.deadline, ""),
-    autoCloseByDeadline: firstDefined(meta.autoClose, raw.autoCloseByDeadline, raw.auto_close),
-    workType: firstDefined(raw.workType, raw.work_type, raw.type, "Full time"),
-    address: firstDefined(raw.address, raw.location, ""),
+    autoCloseByDeadline: firstDefined(raw.autoCloseByDeadline, raw.auto_close, meta.autoClose),
+    workType: firstDefined(raw.jobType, raw.job_type, raw.workType, raw.work_type, raw.type, "Full time"),
+    address: firstDefined(raw.location, raw.address, raw.alamat, ""),
     postedAt: firstDefined(raw.postedAt, raw.posted_at, ""),
     applicantNote: firstDefined(raw.applicantNote, raw.applicant_note, ""),
-    skills: Array.isArray(raw.skills) ? raw.skills : [],
-    jobDescription: Array.isArray(raw.jobDescription)
-      ? raw.jobDescription
-      : Array.isArray(raw.description)
-        ? raw.description
-        : [],
-    specifications: Array.isArray(raw.specifications)
-      ? raw.specifications
-      : Array.isArray(raw.requirements)
-        ? raw.requirements
-        : [],
-    questionsPreview: Array.isArray(raw.questionsPreview) ? raw.questionsPreview : [],
+    skills: firstNonEmptyList(raw.skills),
+    // `description`/`requirements` dari backend bisa berupa string multi-baris
+    // (\n) atau JSON array; keduanya dipecah menjadi array poin. String mentahnya
+    // tetap tersimpan karena spread `...raw` di atas tidak dibuang.
+    jobDescription: firstNonEmptyList(
+      raw.jobDescription,
+      raw.job_description,
+      raw.description,
+      raw.responsibilities,
+      raw.responsibility
+    ),
+    specifications: firstNonEmptyList(
+      raw.specifications,
+      raw.specification,
+      raw.requirements,
+      raw.requirement,
+      raw.qualifications
+    ),
+    questionsPreview: firstNonEmptyList(raw.questionsPreview),
     companyIndustry: firstDefined(raw.companyIndustry, "Food & Beverage · MOI Fresh Group"),
     companySize: firstDefined(raw.companySize, "50–200 karyawan"),
   });
@@ -527,6 +609,68 @@ export function normalizeScreeningResult(raw) {
     interviewQuestions,
     status: status || "SCREENED",
   };
+}
+
+// Deteksi apakah sebuah objek benar-benar berisi data hasil screening AI
+// (memiliki minimal satu field bermakna), sehingga respons envelope seperti
+// `{ message: "ok" }` tidak salah dianggap sebagai hasil screening.
+function looksLikeScreeningResult(obj) {
+  if (!obj || typeof obj !== "object" || Array.isArray(obj)) return false;
+  const keys = [
+    "score",
+    "matchScore",
+    "match_score",
+    "aiScore",
+    "ai_score",
+    "percentage",
+    "summary",
+    "insight",
+    "justification",
+    "strengths",
+    "weaknesses",
+    "gaps",
+    "recommendation",
+    "interviewQuestions",
+    "suggestedQuestions",
+    "analysis",
+  ];
+  return keys.some((key) => obj[key] !== undefined && obj[key] !== null && obj[key] !== "");
+}
+
+// Ekstrak & normalisasi hasil screening AI dari respons
+// POST /api/screening/:applicationId/rescreen. Backend dapat mengirim hasil
+// secara langsung, dibungkus `{ screeningResult }`/`{ screening_result }`,
+// maupun sebagai bagian dari objek lamaran lengkap (`application`/`data`).
+// Mengembalikan objek hasil ternormalisasi, atau null bila tidak ada hasil valid.
+export function extractRescreenScreeningResult(result) {
+  if (!result || typeof result !== "object") return null;
+
+  const application =
+    (result.application && typeof result.application === "object" && result.application) ||
+    (result.data?.application &&
+      typeof result.data.application === "object" &&
+      result.data.application) ||
+    null;
+  const envelope =
+    result.data && typeof result.data === "object" && !Array.isArray(result.data)
+      ? result.data
+      : null;
+
+  const candidates = [
+    result.screeningResult,
+    result.screening_result,
+    envelope?.screeningResult,
+    envelope?.screening_result,
+    application?.screeningResult,
+    application?.screening_result,
+    result,
+    envelope,
+  ];
+
+  for (const candidate of candidates) {
+    if (looksLikeScreeningResult(candidate)) return normalizeScreeningResult(candidate);
+  }
+  return null;
 }
 
 export function normalizeApplication(raw) {

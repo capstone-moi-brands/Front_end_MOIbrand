@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { motion } from 'framer-motion';
 import { FiSave, FiX } from 'react-icons/fi';
 import {
@@ -9,6 +9,25 @@ import {
   syncVacancyFields,
 } from '../../data/jobs';
 import { GLASS_CARD_STYLE, V57_EASE } from './hrdTheme';
+
+// Teks template default hanya dipakai untuk lowongan BARU. Saat mode edit kita
+// selalu memakai nilai asli lowongan (jobDescription/description, dst.).
+const DEFAULT_DESCRIPTION_TEXT =
+  'Menjalankan standar operasional MOI Fresh secara konsisten.\nMenjaga kualitas produk dan pelayanan pelanggan.';
+const DEFAULT_SPECIFICATION_TEXT =
+  'Pendidikan minimal SMA/SMK sederajat.\nJujur, teliti, dan siap bekerja dalam tim.';
+
+// Ubah nilai field lowongan (array string, string JSON array, atau string
+// multi-baris dari backend) menjadi teks multi-baris apa adanya untuk textarea.
+function resolveInitialText(job, keys) {
+  if (!job) return '';
+  for (const key of keys) {
+    const value = job[key];
+    if (Array.isArray(value) && value.length) return value.join('\n');
+    if (typeof value === 'string' && value.trim()) return value;
+  }
+  return '';
+}
 
 function HRDVacancyModal({ initialJob, onClose, onSave }) {
   const isEditing = Boolean(initialJob);
@@ -32,16 +51,37 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
     initialJob?.autoCloseByDeadline ?? true
   );
   const [isOpen, setIsOpen] = useState(initialJob?.isOpen ?? true);
+  // Mode edit memakai deskripsi/kualifikasi asli lowongan (jobDescription /
+  // description, specifications / requirements). Template default hanya dipakai
+  // saat menambah lowongan baru sehingga data lama tidak tertimpa contoh F&B.
   const [descriptionText, setDescriptionText] = useState(
-    initialJob?.jobDescription?.join('\n') ||
-      'Menjalankan standar operasional MOI Fresh secara konsisten.\nMenjaga kualitas produk dan pelayanan pelanggan.'
+    () =>
+      resolveInitialText(initialJob, ['jobDescription', 'description', 'responsibilities']) ||
+      (isEditing ? '' : DEFAULT_DESCRIPTION_TEXT)
   );
   const [specText, setSpecText] = useState(
-    initialJob?.specifications?.join('\n') ||
-      'Pendidikan minimal SMA/SMK sederajat.\nJujur, teliti, dan siap bekerja dalam tim.'
+    () =>
+      resolveInitialText(initialJob, ['specifications', 'requirements', 'requirement']) ||
+      (isEditing ? '' : DEFAULT_SPECIFICATION_TEXT)
   );
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+
+  // Sertakan brand/departemen asli yang belum ada di daftar opsi agar mode edit
+  // menampilkan data lowongan apa adanya, bukan kosong / pilihan default.
+  const brandOptions = useMemo(() => {
+    if (brandName && !BRAND_OPTIONS.some((b) => b.name === brandName)) {
+      return [{ ...getBrandMeta(brandName), name: brandName }, ...BRAND_OPTIONS];
+    }
+    return BRAND_OPTIONS;
+  }, [brandName]);
+
+  const departmentOptions = useMemo(() => {
+    if (department && !DEPARTMENT_OPTIONS.includes(department)) {
+      return [department, ...DEPARTMENT_OPTIONS];
+    }
+    return DEPARTMENT_OPTIONS;
+  }, [department]);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -93,15 +133,26 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
           : safeTotal - safeFilled === 1
             ? 'Sisa 1 slot terakhir'
             : 'Lowongan aktif',
-      skills: initialJob?.skills || ['Komunikasi', 'Kerja Tim', 'Standar SOP MOI'],
+      // Nilai asli lowongan (mode edit) dipertahankan apa adanya; template default
+      // hanya dipakai untuk lowongan baru agar data lama tidak tertimpa contoh F&B.
+      skills:
+        Array.isArray(initialJob?.skills) && initialJob.skills.length > 0
+          ? initialJob.skills
+          : isEditing
+            ? []
+            : ['Komunikasi', 'Kerja Tim', 'Standar SOP MOI'],
       jobDescription:
         jobDescription.length > 0
           ? jobDescription
-          : ['Menjalankan tugas operasional sesuai SOP MOI Fresh.'],
+          : isEditing
+            ? []
+            : ['Menjalankan tugas operasional sesuai SOP MOI Fresh.'],
       specifications:
         specifications.length > 0
           ? specifications
-          : ['Pendidikan minimal SMA/SMK sederajat.'],
+          : isEditing
+            ? []
+            : ['Pendidikan minimal SMA/SMK sederajat.'],
       questionsPreview: initialJob?.questionsPreview || [
         'Berapa gaji bulanan yang kamu inginkan?',
         'Kualifikasi pendidikan mana yang kamu miliki?',
@@ -183,7 +234,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                 onChange={(e) => setBrandName(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
               >
-                {BRAND_OPTIONS.map((b) => (
+                {brandOptions.map((b) => (
                   <option key={b.name} value={b.name}>
                     {b.name}
                   </option>
@@ -200,7 +251,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                 onChange={(e) => setDepartment(e.target.value)}
                 className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
               >
-                {DEPARTMENT_OPTIONS.map((d) => (
+                {departmentOptions.map((d) => (
                   <option key={d} value={d}>
                     {d}
                   </option>
