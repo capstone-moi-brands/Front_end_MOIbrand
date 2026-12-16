@@ -1,6 +1,8 @@
 import { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiMenu, FiX, FiLogOut, FiUser } from 'react-icons/fi';
+import { isHrdUser } from '../data/jobs';
 
 const navLinks = [
   { label: 'Home', href: '#home' },
@@ -43,9 +45,13 @@ function MoiFreshLogo() {
   );
 }
 
-function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut }) {
+function Navbar({ user, onSignOut }) {
   const [scrolled, setScrolled] = useState(false);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  const isHrd = isHrdUser(user);
+  // Dashboard tujuan mengikuti role: HRD ke /hrd, pelamar ke /jobs.
+  const dashboardPath = isHrd ? '/hrd' : '/jobs';
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 30);
@@ -80,25 +86,23 @@ function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut }) {
             </a>
           ))}
 
-          <button
-            type="button"
-            onClick={onOpenDashboard}
+          <Link
+            to="/jobs"
             className="text-[13.5px] font-normal text-white/85 hover:text-white transition-colors duration-200 relative group cursor-pointer"
           >
             Lowongan
             <span className="absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
-          </button>
+          </Link>
 
           {/* Auth Buttons */}
           {user ? (
             <div className="flex items-center gap-2.5 pl-2 border-l border-white/15">
-              <button
-                type="button"
-                onClick={onOpenDashboard}
+              <Link
+                to={dashboardPath}
                 className="btn-orange px-3.5 py-1.5 rounded-full text-xs font-semibold text-white cursor-pointer"
               >
                 Dashboard
-              </button>
+              </Link>
               <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs font-medium text-white backdrop-blur-md">
                 <FiUser size={13} className="text-[#ef9c44]" />
                 {user.name}
@@ -114,20 +118,18 @@ function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut }) {
             </div>
           ) : (
             <div className="flex items-center gap-2.5 pl-2 border-l border-white/15">
-              <button
-                type="button"
-                onClick={() => onOpenAuth('signin')}
+              <Link
+                to="/login"
                 className="btn-glass px-4 py-1.5 rounded-full text-[12.5px] font-medium text-white/95 hover:text-white cursor-pointer"
               >
                 Sign In
-              </button>
-              <button
-                type="button"
-                onClick={() => onOpenAuth('signup')}
+              </Link>
+              <Link
+                to="/auth"
                 className="btn-orange px-4 py-1.5 rounded-full text-[12.5px] font-semibold text-white cursor-pointer"
               >
                 Sign Up
-              </button>
+              </Link>
             </div>
           )}
         </div>
@@ -167,30 +169,24 @@ function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut }) {
                 </a>
               ))}
 
-              <button
-                type="button"
-                onClick={() => {
-                  onOpenDashboard();
-                  setMobileOpen(false);
-                }}
+              <Link
+                to="/jobs"
+                onClick={() => setMobileOpen(false)}
                 className="py-3 text-left text-sm text-white/85 hover:text-[#e88a2e] transition-colors border-b border-white/[0.06] cursor-pointer"
               >
                 Lowongan
-              </button>
+              </Link>
 
               <div className="pt-4 flex items-center gap-3">
                 {user ? (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onOpenDashboard();
-                        setMobileOpen(false);
-                      }}
+                    <Link
+                      to={dashboardPath}
+                      onClick={() => setMobileOpen(false)}
                       className="btn-orange px-4 py-2 rounded-full text-xs font-semibold text-white"
                     >
                       Dashboard
-                    </button>
+                    </Link>
                     <span className="text-xs text-white/85 flex items-center gap-1.5">
                       <FiUser size={14} className="text-[#ef9c44]" />
                       {user.name}
@@ -208,26 +204,20 @@ function Navbar({ user, onOpenAuth, onOpenDashboard, onSignOut }) {
                   </>
                 ) : (
                   <>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onOpenAuth('signin');
-                        setMobileOpen(false);
-                      }}
-                      className="flex-1 btn-glass py-2.5 rounded-full text-xs font-medium text-white"
+                    <Link
+                      to="/login"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex-1 btn-glass py-2.5 rounded-full text-xs font-medium text-white text-center"
                     >
                       Sign In
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onOpenAuth('signup');
-                        setMobileOpen(false);
-                      }}
-                      className="flex-1 btn-orange py-2.5 rounded-full text-xs font-semibold text-white"
+                    </Link>
+                    <Link
+                      to="/auth"
+                      onClick={() => setMobileOpen(false)}
+                      className="flex-1 btn-orange py-2.5 rounded-full text-xs font-semibold text-white text-center"
                     >
                       Sign Up
-                    </button>
+                    </Link>
                   </>
                 )}
               </div>

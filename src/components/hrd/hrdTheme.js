@@ -1,4 +1,11 @@
+// Seluruh status pipeline (dipakai untuk ringkasan & chart di HRDOverviewTab).
 export const APPLICATION_STATUSES = ['Masuk', 'Screening', 'Wawancara', 'Diterima', 'Ditolak'];
+
+// Keputusan lanjutan yang boleh dipilih HRD secara manual. "Masuk" & "Screening"
+// sengaja tidak disertakan karena keduanya ditetapkan otomatis oleh screening AI
+// saat lamaran dikirim, sehingga HRD tidak dapat mengklik/memundurkan status
+// pelamar kembali ke tahap awal tersebut.
+export const HRD_DECISION_STATUSES = ['Wawancara', 'Diterima', 'Ditolak'];
 
 export const STATUS_PILL_STYLE = {
   Masuk: 'bg-sky-500/20 text-sky-200 border-sky-400/35',

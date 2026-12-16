@@ -281,6 +281,228 @@ export function resolveUploadUrl(url) {
   return "";
 }
 
+// Ubah nilai mentah dari backend menjadi daftar string yang bersih. Mendukung
+// array string, array objek (mis. [{ text: "..." }]), maupun string tunggal /
+// multi-baris yang dipisah oleh baris baru atau karakter bullet.
+function toCleanStringList(value) {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => {
+        if (typeof item === "string") return item.trim();
+        if (item && typeof item === "object") {
+          return String(
+            firstDefined(
+              item.text,
+              item.point,
+              item.label,
+              item.title,
+              item.value,
+              item.summary,
+              item.description,
+              item.detail,
+              item.name,
+              ""
+            ) || ""
+          ).trim();
+        }
+        return String(item ?? "").trim();
+      })
+      .filter(Boolean);
+  }
+
+  if (typeof value === "string") {
+    return value
+      .split(/\r?\n|[\u2022\u25CF\u25AA\u00B7]/)
+      .map((line) => line.replace(/^\s*(?:[-*\u2013\u2014]|\d+[.)])\s*/, "").trim())
+      .filter(Boolean);
+  }
+
+  return [];
+}
+
+// Ubah sebuah nilai (string/angka/array/objek) menjadi teks tunggal. Objek yang
+// hanya berisi pembungkus teks umum (mis. { text: "..." } / { value: "..." })
+// ditelusuri; objek kontainer tanpa teks (mis. `analysis`) menghasilkan "".
+function coerceToText(value, depth = 0) {
+  if (depth > 3) return "";
+  if (typeof value === "string") return value.trim();
+  if (typeof value === "number" || typeof value === "boolean") return String(value);
+  if (Array.isArray(value)) return toCleanStringList(value).join(" ");
+  if (value && typeof value === "object") {
+    const wrapped = firstDefined(
+      value.text,
+      value.value,
+      value.label,
+      value.message,
+      value.content,
+      value.point,
+      value.title,
+      value.name
+    );
+    if (wrapped !== undefined) return coerceToText(wrapped, depth + 1);
+  }
+  return "";
+}
+
+// Ambil satu nilai teks dari sekumpulan objek sumber dengan mencoba sejumlah
+// alias field secara berurutan (mis. "summary" → "insight" → "justification").
+function extractStringFromSources(sources, aliases) {
+  for (const source of sources) {
+    if (!source || typeof source !== "object") continue;
+    for (const alias of aliases) {
+      const value = source[alias];
+      if (value === undefined || value === null || value === "") continue;
+      const text = coerceToText(value);
+      if (text) return text;
+    }
+  }
+  return "";
+}
+
+// Ambil daftar string dari sekumpulan objek sumber dengan mencoba sejumlah alias
+// field secara berurutan (mis. "strengths" → "kelebihan" → "strong_points").
+function extractStringListFromSources(sources, aliases) {
+  for (const source of sources) {
+    if (!source || typeof source !== "object") continue;
+    for (const alias of aliases) {
+      const value = source[alias];
+      if (value === undefined || value === null || value === "") continue;
+      const list = toCleanStringList(value);
+      if (list.length) return list;
+    }
+  }
+  return [];
+}
+
+// Normalisasi objek hasil screening AI dari backend menjadi bentuk konsisten:
+// skor kecocokan, ringkasan/justifikasi, rekomendasi keputusan, daftar kelebihan
+// & kekurangan, serta saran pertanyaan wawancara. Backend dapat mengirim detail
+// analisis langsung pada objek hasil, atau dibungkus di dalam `analysis`,
+// `details`, `result`, `aiAnalysis`, atau `data`. Beberapa alias field umum juga
+// dipetakan (mis. `kelebihan`/`gaps`/`suggestedQuestions`).
+export function normalizeScreeningResult(raw) {
+  if (!raw || typeof raw !== "object") return null;
+
+  const sources = [
+    raw,
+    raw.analysis,
+    raw.details,
+    raw.result,
+    raw.aiAnalysis,
+    raw.ai_analysis,
+    raw.data,
+  ].filter((section) => section && typeof section === "object" && !Array.isArray(section));
+
+  const score = firstDefined(
+    raw.score,
+    raw.matchScore,
+    raw.match_score,
+    raw.aiScore,
+    raw.ai_score,
+    raw.percentage,
+    raw.matchPercentage,
+    raw.match_percentage,
+    ""
+  );
+
+  // Ringkasan / justifikasi skor kecocokan.
+  const insight = extractStringFromSources(sources, [
+    "summary",
+    "insight",
+    "justification",
+    "justifikasi",
+    "reasoning",
+    "conclusion",
+    "analysis",
+    "review",
+    "description",
+    "notes",
+    "note",
+    "recommendation",
+  ]);
+
+  // Rekomendasi keputusan untuk HRD (mis. lanjut wawancara / pertimbangkan).
+  const recommendation = extractStringFromSources(sources, [
+    "recommendation",
+    "decision",
+    "verdict",
+    "recommendationDecision",
+    "recommendation_decision",
+    "finalRecommendation",
+    "final_recommendation",
+    "hrRecommendation",
+    "hr_recommendation",
+    "advice",
+    "suggestion",
+    "conclusion",
+  ]);
+
+  // Kelebihan / poin kuat kandidat.
+  const strengths = extractStringListFromSources(sources, [
+    "strengths",
+    "strength",
+    "strongPoints",
+    "strong_points",
+    "pros",
+    "advantages",
+    "positivePoints",
+    "positive_points",
+    "highlights",
+    "matches",
+    "kelebihan",
+    "poinKuat",
+    "poin_kuat",
+  ]);
+
+  // Kekurangan / catatan gap terhadap kualifikasi lowongan.
+  const weaknesses = extractStringListFromSources(sources, [
+    "weaknesses",
+    "weakness",
+    "gaps",
+    "gap",
+    "cons",
+    "concerns",
+    "concern",
+    "missingPoints",
+    "missing_points",
+    "improvements",
+    "areasForImprovement",
+    "areas_for_improvement",
+    "kekurangan",
+    "catatanGap",
+    "catatan_gap",
+  ]);
+
+  // Saran pertanyaan wawancara untuk HRD.
+  const interviewQuestions = extractStringListFromSources(sources, [
+    "interviewQuestions",
+    "interview_questions",
+    "suggestedQuestions",
+    "suggested_questions",
+    "questions",
+    "questionSuggestions",
+    "question_suggestions",
+    "interview",
+    "interviewPlan",
+    "interview_plan",
+    "pertanyaanWawancara",
+    "pertanyaan_wawancara",
+  ]);
+
+  const status = firstDefined(raw.status, raw.state, "SCREENED");
+
+  return {
+    ...raw,
+    score,
+    insight,
+    recommendation,
+    strengths,
+    weaknesses,
+    interviewQuestions,
+    status: status || "SCREENED",
+  };
+}
+
 export function normalizeApplication(raw) {
   if (!raw || typeof raw !== "object") return null;
   const job = raw.job && typeof raw.job === "object" ? raw.job : {};
@@ -301,8 +523,9 @@ export function normalizeApplication(raw) {
   );
   const cvUrl = isFileUrl(cvUrlCandidate) ? String(cvUrlCandidate).trim() : "";
 
-  // Relasi tunggal hasil screening AI: skor kecocokan 0-100, ringkasan/insight AI,
-  // dan status SCREENED. Backend dapat mengirimnya sebagai object `screeningResult`.
+  // Relasi tunggal hasil screening AI: skor kecocokan 0-100, ringkasan/justifikasi,
+  // daftar kelebihan & kekurangan, rekomendasi keputusan, dan saran pertanyaan
+  // wawancara. Backend dapat mengirimnya sebagai object `screeningResult`.
   const screeningResultRaw =
     raw.screeningResult && typeof raw.screeningResult === "object"
       ? raw.screeningResult
@@ -310,40 +533,16 @@ export function normalizeApplication(raw) {
         ? raw.screening_result
         : null;
 
-  const screeningScore = screeningResultRaw
-    ? firstDefined(
-        screeningResultRaw.score,
-        screeningResultRaw.matchScore,
-        screeningResultRaw.match_score,
-        screeningResultRaw.aiScore,
-        screeningResultRaw.ai_score,
-        screeningResultRaw.percentage,
-        screeningResultRaw.matchPercentage,
-        ""
-      )
-    : "";
+  // Petakan berbagai alias field backend menjadi bentuk yang konsisten dipakai UI.
+  const screeningResult = normalizeScreeningResult(screeningResultRaw);
 
-  const screeningInsight = screeningResultRaw
-    ? firstDefined(
-        screeningResultRaw.summary,
-        screeningResultRaw.insight,
-        screeningResultRaw.recommendation,
-        screeningResultRaw.analysis,
-        screeningResultRaw.review,
-        screeningResultRaw.notes,
-        screeningResultRaw.note,
-        ""
-      )
-    : "";
-
-  const screeningStatus = screeningResultRaw
-    ? firstDefined(screeningResultRaw.status, screeningResultRaw.state, "SCREENED")
-    : "";
+  const screeningScore = screeningResult ? screeningResult.score : "";
+  const screeningStatus = screeningResult ? screeningResult.status : "";
 
   // Adanya relasi screeningResult menandakan pelamar memakai screening AI, sehingga
   // otomatis masuk kategori "AI" (bukan fallback "opt_out"/Review Manual HR).
   const hasScreeningResult = Boolean(
-    screeningResultRaw &&
+    screeningResult &&
       (screeningScore !== "" || String(screeningStatus).toUpperCase() === "SCREENED")
   );
 
@@ -407,14 +606,7 @@ export function normalizeApplication(raw) {
     ),
     expectedSalary: firstDefined(raw.expectedSalary, raw.expected_salary, ""),
     qualification: firstDefined(raw.qualification, raw.education, ""),
-    screeningResult: screeningResultRaw
-      ? {
-          ...screeningResultRaw,
-          score: screeningScore,
-          insight: screeningInsight,
-          status: screeningStatus || "SCREENED",
-        }
-      : null,
+    screeningResult: screeningResult || null,
     status: firstDefined(raw.status, "Masuk"),
     hrdNote: firstDefined(raw.hrdNote, raw.hrd_note, raw.note, ""),
     submittedAt: firstDefined(

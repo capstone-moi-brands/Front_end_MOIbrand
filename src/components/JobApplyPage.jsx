@@ -25,6 +25,10 @@ const STEPS = [
   'Review dan kirim',
 ];
 
+// Batas panjang teks surat lamaran untuk opsi "Tulis surat lamaran".
+const COVER_TEXT_MIN = 200;
+const COVER_TEXT_MAX = 600;
+
 const SALARY_OPTIONS = [
   'Rp 2.5 Jt',
   'Rp 3 Jt',
@@ -129,6 +133,20 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
 
   // Step 4: Review & Submit
   const [agreed, setAgreed] = useState(true);
+
+  // Validasi panjang surat lamaran (hanya berlaku untuk opsi "Tulis surat lamaran").
+  const coverTextLength = coverText.trim().length;
+  const isCoverTextTooShort = coverTextLength < COVER_TEXT_MIN;
+  const isCoverTextTooLong = coverTextLength > COVER_TEXT_MAX;
+  const isCoverTextValid = !isCoverTextTooShort && !isCoverTextTooLong;
+  // Tombol "Lanjut" terkunci bila opsi tulis dipilih tetapi panjang teks di luar rentang.
+  const coverBlocksNext = coverOption === 'write' && !isCoverTextValid;
+  // Warna penghitung: merah (tidak valid), kuning (mendekati batas maksimal), hijau (valid).
+  const coverCounterClass = isCoverTextValid
+    ? coverTextLength >= COVER_TEXT_MAX * 0.9
+      ? 'text-amber-600'
+      : 'text-emerald-600'
+    : 'text-rose-600';
 
   const toggleWillingness = (opt) => {
     setWillingness((prev) => {
@@ -308,9 +326,13 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       if (coverOption === 'upload' && !(coverFile instanceof File)) {
         errors.cover =
           'Unggah berkas surat lamaran atau pilih opsi "Tulis surat lamaran" / "Jangan sertakan surat lamaran".';
-      } else if (coverOption === 'write' && coverText.trim().length < 10) {
-        errors.cover =
-          'Tulis surat lamaran minimal 10 karakter, atau pilih "Jangan sertakan surat lamaran".';
+      } else if (coverOption === 'write') {
+        // Opsi "Tulis surat lamaran": wajib 200–600 karakter. Opsi lain tidak diblokir.
+        if (isCoverTextTooShort) {
+          errors.cover = `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`;
+        } else if (isCoverTextTooLong) {
+          errors.cover = `Surat lamaran maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`;
+        }
       }
     }
 
@@ -953,17 +975,40 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 {coverOption === 'write' && (
                   <div className="px-3.5 pb-3.5">
                     <textarea
-                      rows={3}
+                      rows={6}
                       value={coverText}
                       onChange={(e) => {
                         setCoverText(e.target.value);
-                        if (e.target.value.trim().length >= 10) {
+                        const length = e.target.value.trim().length;
+                        if (length >= COVER_TEXT_MIN && length <= COVER_TEXT_MAX) {
                           setStepErrors((prev) => ({ ...prev, cover: '' }));
                         }
                       }}
                       placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
-                      className="w-full p-3 rounded-lg bg-slate-50 border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                      className={`w-full p-3 rounded-lg bg-slate-50 border text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                        isCoverTextValid
+                          ? 'border-slate-300 focus:border-[#0b2a6f]'
+                          : 'border-rose-300 focus:border-rose-500'
+                      }`}
                     />
+
+                    {/* Penghitung karakter real-time dengan indikator warna */}
+                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                      <span className={`text-[11px] font-medium ${coverCounterClass}`}>
+                        {coverTextLength} / {COVER_TEXT_MAX} karakter
+                        {isCoverTextTooShort && ` — minimal ${COVER_TEXT_MIN} karakter`}
+                        {isCoverTextTooLong &&
+                          ` — melebihi batas maksimal ${COVER_TEXT_MAX} karakter`}
+                        {isCoverTextValid && ' — surat lamaran valid'}
+                      </span>
+                      {!isCoverTextValid && (
+                        <span className="text-[11px] font-medium text-rose-600">
+                          {isCoverTextTooShort
+                            ? `Kurang ${COVER_TEXT_MIN - coverTextLength} karakter`
+                            : `Lebih ${coverTextLength - COVER_TEXT_MAX} karakter`}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 )}
               </div>
@@ -1022,11 +1067,19 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
               </div>
             )}
 
-            <div className="flex justify-end">
+            <div className="flex flex-col items-end gap-2">
+              {coverBlocksNext && (
+                <p role="alert" className="text-xs font-medium text-rose-600 text-right">
+                  {isCoverTextTooShort
+                    ? `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
+                    : `Surat lamaran maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
+                </p>
+              )}
               <button
                 type="button"
+                disabled={coverBlocksNext}
                 onClick={() => handleNextStep(0)}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
               >
                 Lanjut <FiArrowRight size={15} />
               </button>

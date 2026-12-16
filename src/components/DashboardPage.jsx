@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback, useMemo, useRef } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   FiArrowLeft,
@@ -17,20 +18,13 @@ import {
 } from 'react-icons/fi';
 import {
   PRIORITY_META,
+  isHrdUser,
   isVacancyPublished,
-  loadApplications,
   loadHrdNotifications,
-  loadVacancies,
   subscribeRecruitmentSync,
 } from '../data/jobs';
-import {
-  applicationsApi,
-  jobsApi,
-  normalizeApplicationList,
-  normalizeJobList,
-} from '../services/api';
-import JobDetailPage from './JobDetailPage';
-import JobApplyPage from './JobApplyPage';
+import { useAuth } from '../context/AuthContext';
+import { useJobs } from '../context/JobsContext';
 
 const STATUS_BADGE = {
   Masuk: 'bg-sky-500/20 text-sky-200 border-sky-400/35',
@@ -47,60 +41,31 @@ function getCircularOffset(index, activeIndex, total) {
   return diff;
 }
 
-function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
-  const [vacancies, setVacancies] = useState(() => loadVacancies());
-  const [applications, setApplications] = useState(() => loadApplications());
+function DashboardPage() {
+  const navigate = useNavigate();
+  const { user, signOut } = useAuth();
+  // Data lowongan & lamaran dibagikan lewat JobsContext (dipakai juga oleh rute detail/lamaran).
+  const { vacancies, myApplications, appliedJobIds, loading, error } = useJobs();
+
   const [hrdNotifications, setHrdNotifications] = useState(() => loadHrdNotifications());
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [activeIndex, setActiveIndex] = useState(0);
   const [priorityFilter, setPriorityFilter] = useState('all');
-  const [selectedJob, setSelectedJob] = useState(null);
-  const [isApplying, setIsApplying] = useState(false);
   const [infoDrawerOpen, setInfoDrawerOpen] = useState(false);
   const [seenNotifCount, setSeenNotifCount] = useState(() => loadHrdNotifications().length);
   const [liveToast, setLiveToast] = useState(null);
 
   const prevNotifIdRef = useRef(hrdNotifications[0]?.id || null);
   const toastTimerRef = useRef(null);
-  // Guard in-flight: mencegah request beruntun bila refresh dipanggil berkali-kali.
-  const loadingRef = useRef(false);
 
+  const isHrd = isHrdUser(user);
   const userEmail = String(user?.email || '').trim().toLowerCase();
 
-  // Memuat lowongan & lamaran milik akun ini dari REST API (paralel, sekali per pemanggilan).
-  const loadFromApi = useCallback(async () => {
-    if (loadingRef.current) return;
-    loadingRef.current = true;
-    setLoading(true);
-    setError('');
-
-    const [jobsResult, appsResult] = await Promise.allSettled([
-      jobsApi.getAll(),
-      applicationsApi.getMy(),
-    ]);
-
-    if (jobsResult.status === 'fulfilled') {
-      setVacancies(normalizeJobList(jobsResult.value));
-    } else {
-      setError(jobsResult.reason?.message || 'Gagal memuat lowongan dari server.');
-      setVacancies(loadVacancies());
-    }
-
-    if (appsResult.status === 'fulfilled') {
-      setApplications(normalizeApplicationList(appsResult.value));
-    } else {
-      // Fallback lokal agar deteksi "sudah dilamar" tetap akurat saat API tak tersedia.
-      setApplications(loadApplications());
-    }
-
-    setLoading(false);
-    loadingRef.current = false;
-  }, []);
-
-  useEffect(() => {
-    loadFromApi();
-  }, [loadFromApi]);
+  const handleBackHome = useCallback(() => navigate('/'), [navigate]);
+  const handleBackToHRD = useCallback(() => navigate('/hrd'), [navigate]);
+  const handleSignOut = useCallback(async () => {
+    await signOut();
+    navigate('/');
+  }, [navigate, signOut]);
 
   // Real-time HRD notifications (local channel) across browser tabs
   useEffect(() => {
@@ -181,48 +146,6 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
     [openVacancies.length, urgentCount, closingCount, newCount]
   );
 
-  // Lamaran milik akun ini. Endpoint GET /api/applications/my hanya mengembalikan
-  // lamaran milik user yang login, jadi entri tanpa email tetap dihitung sebagai
-  // milik user (mencegah lamaran gagal terdeteksi saat backend tidak menyertakan email).
-  const myApplications = useMemo(
-    () =>
-      applications.filter((a) => {
-        const email = String(a.applicantEmail || '').trim().toLowerCase();
-        return email === '' || email === userEmail;
-      }),
-    [applications, userEmail]
-  );
-
-  // Set jobId yang sudah dilamar akun ini (hasil sinkronisasi GET /api/applications/my).
-  // Backend dapat mengirim ID lowongan dalam beberapa bentuk field berbeda, jadi semua
-  // kemungkinan dibaca sekaligus: jobId, job_id, job.id/job._id, maupun jobId bertipe objek.
-  const appliedJobIds = useMemo(() => {
-    const ids = new Set();
-    const addId = (value) => {
-      if (value === undefined || value === null || value === '') return;
-      if (typeof value === 'object') {
-        addId(value.id ?? value._id ?? value.jobId ?? value.job_id);
-        return;
-      }
-      ids.add(String(value));
-    };
-
-    myApplications.forEach((app) => {
-      addId(app.jobId);
-      addId(app.job_id);
-      if (app.job && typeof app.job === 'object') {
-        addId(app.job.id);
-        addId(app.job._id);
-      }
-      if (app.vacancy && typeof app.vacancy === 'object') {
-        addId(app.vacancy.id);
-        addId(app.vacancy._id);
-      }
-    });
-
-    return ids;
-  }, [myApplications]);
-
   const relevantNotifications = useMemo(
     () => hrdNotifications.filter((n) => !n.targetEmail || n.targetEmail === userEmail),
     [hrdNotifications, userEmail]
@@ -243,78 +166,13 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
   }, [visibleJobs.length]);
 
   useEffect(() => {
-    if (selectedJob) return undefined;
     const onKey = (e) => {
       if (e.key === 'ArrowLeft') handlePrev();
       if (e.key === 'ArrowRight') handleNext();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [handlePrev, handleNext, selectedJob]);
-
-  const liveSelectedJob = selectedJob
-    ? vacancies.find((v) => v.id === selectedJob.id) || selectedJob
-    : null;
-
-  const isSelectedApplied = liveSelectedJob
-    ? appliedJobIds.has(String(liveSelectedJob.id))
-    : false;
-
-  // Kembali dari halaman sukses lamaran: tandai optimistik lalu segarkan SEKALI saja.
-  const handleApplyFinished = useCallback(() => {
-    const finishedJob = selectedJob;
-    setIsApplying(false);
-    setSelectedJob(null);
-
-    if (finishedJob) {
-      // Optimistik: kunci tombol "Sudah Dilamar" tanpa jeda, lalu rekonsiliasi dengan server.
-      setApplications((prev) => {
-        const exists = prev.some((a) => String(a.jobId || '') === String(finishedJob.id));
-        if (exists) return prev;
-        return [
-          ...prev,
-          {
-            id: `local-${finishedJob.id}`,
-            jobId: String(finishedJob.id),
-            jobTitle: finishedJob.roleTitle,
-            brandName: finishedJob.name,
-            applicantEmail: userEmail,
-            status: 'Masuk',
-            submittedAt: new Date().toLocaleDateString('id-ID', {
-              day: 'numeric',
-              month: 'short',
-              year: 'numeric',
-            }),
-          },
-        ];
-      });
-    }
-
-    loadFromApi();
-  }, [selectedJob, userEmail, loadFromApi]);
-
-  if (liveSelectedJob && isApplying) {
-    return (
-      <JobApplyPage
-        job={liveSelectedJob}
-        user={user}
-        alreadyApplied={isSelectedApplied}
-        onBackToDetail={() => setIsApplying(false)}
-        onFinishDone={handleApplyFinished}
-      />
-    );
-  }
-
-  if (liveSelectedJob) {
-    return (
-      <JobDetailPage
-        job={liveSelectedJob}
-        alreadyApplied={isSelectedApplied}
-        onBack={() => setSelectedJob(null)}
-        onStartApply={() => setIsApplying(true)}
-      />
-    );
-  }
+  }, [handlePrev, handleNext]);
 
   const activeJob = visibleJobs[safeIndex] || openVacancies[0] || null;
 
@@ -377,16 +235,16 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={onBackHome}
+            onClick={handleBackHome}
             className="btn-glass inline-flex items-center gap-2 px-4 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer"
           >
             <FiArrowLeft size={14} />
             Beranda MOI Fresh
           </button>
-          {onBackToHRD && (
+          {isHrd && (
             <button
               type="button"
-              onClick={onBackToHRD}
+              onClick={handleBackToHRD}
               className="btn-orange inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs font-semibold text-white cursor-pointer"
             >
               Kembali ke Dashboard HRD
@@ -418,18 +276,29 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
             )}
           </button>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs font-medium text-white backdrop-blur-md">
-            <FiUser size={13} className="text-[#ef9c44]" />
-            {user?.name || 'Member MOI'}
-          </span>
-          <button
-            type="button"
-            onClick={onSignOut}
-            className="btn-glass inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-white/90 cursor-pointer"
-          >
-            <FiLogOut size={13} />
-            Sign Out
-          </button>
+          {user ? (
+            <>
+              <span className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs font-medium text-white backdrop-blur-md">
+                <FiUser size={13} className="text-[#ef9c44]" />
+                {user?.name || 'Member MOI'}
+              </span>
+              <button
+                type="button"
+                onClick={handleSignOut}
+                className="btn-glass inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-white/90 cursor-pointer"
+              >
+                <FiLogOut size={13} />
+                Sign Out
+              </button>
+            </>
+          ) : (
+            <Link
+              to="/login"
+              className="btn-orange inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-semibold text-white cursor-pointer"
+            >
+              Sign In
+            </Link>
+          )}
         </div>
       </header>
 
@@ -667,7 +536,7 @@ function DashboardPage({ user, onBackHome, onBackToHRD, onSignOut }) {
                   key={job.id}
                   onClick={() => {
                     if (isCenter) {
-                      setSelectedJob(job);
+                      navigate(`/jobs/${job.id}`);
                     } else {
                       setActiveIndex(idx);
                     }

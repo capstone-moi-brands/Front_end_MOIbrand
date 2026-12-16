@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
+  FiAlertTriangle,
+  FiAward,
   FiBriefcase,
   FiCalendar,
   FiCheckCircle,
@@ -15,19 +17,42 @@ import {
   FiUsers,
 } from 'react-icons/fi';
 import {
-  APPLICATION_STATUSES,
   GLASS_CARD_STYLE,
+  HRD_DECISION_STATUSES,
   STATUS_DOT_STYLE,
   STATUS_PILL_STYLE,
   getGlassEnterMotion,
 } from './hrdTheme';
-import { resolveUploadUrl } from '../../services/api';
+import { normalizeScreeningResult, resolveUploadUrl } from '../../services/api';
 
 const QUICK_NOTES = [
   'Lolos screening awal, silakan tunggu jadwal wawancara.',
   'Undangan wawancara dikirim via WhatsApp/Email.',
   'Selamat, Anda diterima bergabung di MOI Fresh!',
 ];
+
+// Status awal yang ditetapkan otomatis oleh screening AI saat lamaran dikirim.
+// HRD hanya melihatnya sebagai badge informasi dan tidak dapat memilih atau
+// memundurkan status pelamar kembali ke tahap ini.
+const AI_PRESET_STATUSES = ['Masuk', 'Screening'];
+
+// Daftar poin (bullet) untuk panel Hasil AI Screening dengan aksen warna dark-glass HRD.
+function ScreeningBulletList({ items, dotClassName = 'bg-white/60' }) {
+  if (!items || items.length === 0) return null;
+  return (
+    <ul className="space-y-1.5">
+      {items.map((item, index) => (
+        <li
+          key={`${index}-${item}`}
+          className="flex items-start gap-2 text-[11px] text-white/80 leading-relaxed"
+        >
+          <span className={`mt-[6px] h-1.5 w-1.5 rounded-full shrink-0 ${dotClassName}`} />
+          <span>{item}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 function HRDApplicantsTab({
   applications,
@@ -71,8 +96,11 @@ function HRDApplicantsTab({
         .join('')
     : '';
 
-  // Hasil AI Screening (relasi tunggal `screeningResult`): skor 0-100, insight, status SCREENED.
-  const screeningResult = activeApplicant?.screeningResult || null;
+  // Hasil AI Screening (relasi tunggal `screeningResult`): skor kecocokan 0-100,
+  // ringkasan/justifikasi, daftar kelebihan & kekurangan, rekomendasi keputusan,
+  // serta saran pertanyaan wawancara. `normalizeScreeningResult` memetakan berbagai
+  // alias field dari backend (termasuk lamaran lama) menjadi bentuk yang konsisten.
+  const screeningResult = normalizeScreeningResult(activeApplicant?.screeningResult);
   const aiScoreRaw = screeningResult?.score ?? '';
   const aiScoreNum = Number(aiScoreRaw);
   const hasAiScore =
@@ -81,10 +109,30 @@ function HRDApplicantsTab({
   const aiScorePct = hasAiScore ? Math.max(0, Math.min(100, Math.round(aiScoreNum))) : 0;
   const screeningInsight = screeningResult?.insight || '';
   const screeningStatus = screeningResult?.status || '';
+  const screeningStrengths = screeningResult?.strengths || [];
+  const screeningWeaknesses = screeningResult?.weaknesses || [];
+  const screeningRecommendation = screeningResult?.recommendation || '';
+  const screeningQuestions = screeningResult?.interviewQuestions || [];
+  // Hindari menampilkan teks rekomendasi dua kali saat backend hanya mengirim satu
+  // field (rekomendasi sekaligus dianggap sebagai ringkasan/justifikasi).
+  const screeningRecommendationText =
+    screeningRecommendation && screeningRecommendation !== screeningInsight
+      ? screeningRecommendation
+      : '';
   const hasScreeningResult = Boolean(screeningResult);
+  const hasScreeningDetails = Boolean(
+    screeningInsight ||
+      screeningStrengths.length > 0 ||
+      screeningWeaknesses.length > 0 ||
+      screeningRecommendationText ||
+      screeningQuestions.length > 0
+  );
 
   // URL berkas CV di backend (mis. "/uploads/cv/nama.pdf" → "http://localhost:3000/uploads/...").
   const cvHref = activeApplicant ? resolveUploadUrl(activeApplicant.cvUrl) : '';
+
+  // Apakah status pelamar saat ini masih tahap awal otomatis dari AI (Masuk/Screening).
+  const isAiPresetStatus = AI_PRESET_STATUSES.includes(activeApplicant?.status);
 
   const handleSubmitNote = (e) => {
     e.preventDefault();
@@ -280,9 +328,10 @@ function HRDApplicantsTab({
                   </div>
                 </div>
 
-                {/* Panel Hasil AI Screening (skor kecocokan, status SCREENED, ringkasan AI) */}
+                {/* Panel Hasil AI Screening (skor kecocokan, status, ringkasan, kelebihan,
+                    kekurangan, rekomendasi keputusan & saran pertanyaan wawancara) */}
                 {hasScreeningResult && (
-                  <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/16 via-white/[0.05] to-white/[0.03] border border-sky-400/30 space-y-3">
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/16 via-white/[0.05] to-white/[0.03] border border-sky-400/30 space-y-3.5">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-100">
                         <FiCpu size={13} className="text-sky-300" />
@@ -306,14 +355,91 @@ function HRDApplicantsTab({
                       </div>
                     </div>
 
+                    {!hasScreeningDetails && (
+                      <p className="text-[11px] text-white/55 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
+                        Detail analisis AI belum tersedia untuk pelamar ini.
+                      </p>
+                    )}
+
+                    {/* 1. Ringkasan / Justifikasi Skor Kecocokan */}
                     {screeningInsight && (
                       <div className="space-y-1">
                         <p className="text-[10px] uppercase tracking-wider text-white/50">
-                          Ringkasan / Insight AI
+                          Ringkasan / Justifikasi Skor
                         </p>
                         <p className="text-[11px] text-white/75 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
                           {screeningInsight}
                         </p>
+                      </div>
+                    )}
+
+                    {/* 2 & 3. Kelebihan / Poin Kuat & Kekurangan / Catatan Gap */}
+                    {(screeningStrengths.length > 0 || screeningWeaknesses.length > 0) && (
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        {screeningStrengths.length > 0 && (
+                          <div className="rounded-xl bg-[#6fb34c]/10 border border-[#6fb34c]/25 p-3 space-y-1.5">
+                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#a7e883] font-semibold">
+                              <FiCheckCircle size={11} />
+                              Kelebihan / Poin Kuat
+                            </p>
+                            <ScreeningBulletList
+                              items={screeningStrengths}
+                              dotClassName="bg-[#9be276]"
+                            />
+                          </div>
+                        )}
+
+                        {screeningWeaknesses.length > 0 && (
+                          <div className="rounded-xl bg-rose-500/10 border border-rose-400/25 p-3 space-y-1.5">
+                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-rose-200 font-semibold">
+                              <FiAlertTriangle size={11} />
+                              Kekurangan / Catatan Gap
+                            </p>
+                            <ScreeningBulletList
+                              items={screeningWeaknesses}
+                              dotClassName="bg-rose-300/80"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
+
+                    {/* 4. Rekomendasi Keputusan & Saran Pertanyaan Wawancara */}
+                    {(screeningRecommendationText || screeningQuestions.length > 0) && (
+                      <div className="rounded-xl bg-[#ef9c44]/10 border border-[#ef9c44]/25 p-3 space-y-2.5">
+                        {screeningRecommendationText && (
+                          <div className="space-y-1">
+                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#ffb673] font-semibold">
+                              <FiAward size={11} />
+                              Rekomendasi Keputusan HRD
+                            </p>
+                            <p className="text-[11px] text-white/85 leading-relaxed">
+                              {screeningRecommendationText}
+                            </p>
+                          </div>
+                        )}
+
+                        {screeningQuestions.length > 0 && (
+                          <div className="space-y-1.5">
+                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#ffb673] font-semibold">
+                              <FiMessageSquare size={11} />
+                              Saran Pertanyaan Wawancara
+                            </p>
+                            <ol className="space-y-1.5">
+                              {screeningQuestions.map((question, index) => (
+                                <li
+                                  key={`${index}-${question}`}
+                                  className="flex items-start gap-2 text-[11px] text-white/80 leading-relaxed"
+                                >
+                                  <span className="mt-[1px] inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#ef9c44]/25 border border-[#ef9c44]/40 text-[9px] font-semibold text-[#ffb673]">
+                                    {index + 1}
+                                  </span>
+                                  <span>{question}</span>
+                                </li>
+                              ))}
+                            </ol>
+                          </div>
+                        )}
                       </div>
                     )}
                   </div>
@@ -359,10 +485,24 @@ function HRDApplicantsTab({
                   </span>
                   <select
                     value={activeApplicant.status}
-                    onChange={(e) => onStatusChange(activeApplicant.id, e.target.value)}
+                    onChange={(e) => {
+                      const nextStatus = e.target.value;
+                      // Lindungi dari upaya memundurkan status ke tahap awal AI
+                      // (Masuk/Screening) yang kini tidak lagi menjadi opsi HRD.
+                      if (AI_PRESET_STATUSES.includes(nextStatus)) return;
+                      onStatusChange(activeApplicant.id, nextStatus);
+                    }}
                     className="px-3 py-1.5 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
                   >
-                    {APPLICATION_STATUSES.map((st) => (
+                    {/* Saat status masih Masuk/Screening (hasil otomatis AI), tampilkan
+                        sebagai opsi aktif non-interaktif agar HRD hanya bisa memilih
+                        salah satu dari 3 keputusan lanjutan di bawahnya. */}
+                    {isAiPresetStatus && (
+                      <option value={activeApplicant.status} disabled>
+                        {activeApplicant.status} · Otomatis AI
+                      </option>
+                    )}
+                    {HRD_DECISION_STATUSES.map((st) => (
                       <option key={st} value={st}>
                         {st}
                       </option>
@@ -371,7 +511,7 @@ function HRDApplicantsTab({
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
-                  {APPLICATION_STATUSES.map((st) => {
+                  {HRD_DECISION_STATUSES.map((st) => {
                     const active = activeApplicant.status === st;
                     return (
                       <button
@@ -392,6 +532,14 @@ function HRDApplicantsTab({
                 </div>
 
                 <p className="text-[10.5px] text-white/50">
+                  {isAiPresetStatus && (
+                    <>
+                      Status{' '}
+                      <span className="text-white/75 font-medium">{activeApplicant.status}</span>{' '}
+                      ditetapkan otomatis oleh screening AI saat lamaran dikirim. Pilih salah satu
+                      keputusan lanjutan (Wawancara / Diterima / Ditolak).{' '}
+                    </>
+                  )}
                   * Memilih status <span className="text-[#a7e883] font-medium">Diterima</span>{' '}
                   otomatis menambah +1 kuota terisi pada posisi lowongan terkait.
                 </p>

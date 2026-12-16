@@ -698,8 +698,27 @@ const DEFAULT_APPLICATIONS = [
     screeningResult: {
       score: 87,
       status: 'SCREENED',
-      insight:
-        'Kecocokan tinggi: pengalaman produksi & QC pangan, disiplin SOP kebersihan, dan kesediaan bekerja shift sesuai kebutuhan outlet Salad MOI.',
+      summary:
+        'Kecocokan tinggi (87/100): pendidikan, pengalaman produksi & QC pangan, serta kesediaan kerja shift memenuhi kualifikasi utama lowongan Outlet Crew — Produksi & QC di Salad MOI.',
+      strengths: [
+        'Pengalaman 2 tahun di produksi & quality control makanan/minuman segar.',
+        'Disiplin menerapkan SOP kebersihan, HACCP, dan food safety.',
+        'Bersedia bekerja shift bergilir serta ditempatkan di area Semarang.',
+        'Teliti dalam pencatatan batch produksi dan komunikatif dalam tim.',
+      ],
+      weaknesses: [
+        'Belum memiliki pengalaman menangani mesin produksi skala besar.',
+        'Sertifikasi food safety (HACCP) belum dilampirkan pada berkas CV.',
+        'Keterampilan laporan produksi (spreadsheet) masih terbatas pada dasar.',
+      ],
+      recommendation:
+        'Rekomendasi: lanjutkan ke tahap wawancara pertama dengan fokus pada pengalaman produksi & QC, kesediaan shift, dan pemahaman food safety.',
+      interviewQuestions: [
+        'Ceritakan pengalaman Anda melakukan quality control pada bahan atau produk pangan segar.',
+        'Bagaimana cara Anda menjaga standar kebersihan dan food safety saat shift sibuk?',
+        'Apa yang Anda lakukan jika menemukan produk yang tidak sesuai standar saat produksi berlangsung?',
+        'Apakah Anda siap bekerja shift bergilir, termasuk pada akhir pekan?',
+      ],
     },
     status: 'Screening',
     hrdNote: 'Berkas CV sudah masuk tahap screening awal tim HRD.',
