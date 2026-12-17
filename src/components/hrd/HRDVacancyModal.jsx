@@ -8,7 +8,8 @@ import {
   getTodayISO,
   syncVacancyFields,
 } from '../../data/jobs';
-import { GLASS_CARD_STYLE, V57_EASE } from './hrdTheme';
+import { V57_EASE, getGlassCardStyle } from './hrdTheme';
+import { useTheme } from '../../context/ThemeContext';
 
 // Teks template default hanya dipakai untuk lowongan BARU. Saat mode edit kita
 // selalu memakai nilai asli lowongan (jobDescription/description, dst.).
@@ -30,6 +31,7 @@ function resolveInitialText(job, keys) {
 }
 
 function HRDVacancyModal({ initialJob, onClose, onSave }) {
+  const { isLight } = useTheme();
   const isEditing = Boolean(initialJob);
   const todayISO = getTodayISO();
 
@@ -179,7 +181,9 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
 
   return (
     <div
-      className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 backdrop-blur-md p-4 overflow-y-auto"
+      className={`fixed inset-0 z-[70] flex items-center justify-center backdrop-blur-md p-4 overflow-y-auto ${
+        isLight ? 'bg-black/35' : 'bg-black/70'
+      }`}
       onClick={onClose}
     >
       <motion.div
@@ -187,7 +191,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
         animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
         exit={{ opacity: 0, scale: 0.94, y: 10, filter: 'blur(10px)' }}
         transition={{ duration: 0.25, ease: V57_EASE }}
-        style={GLASS_CARD_STYLE}
+        style={getGlassCardStyle(isLight)}
         className="w-full max-w-2xl rounded-3xl border border-white/20 p-5 sm:p-6 text-white my-auto max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >

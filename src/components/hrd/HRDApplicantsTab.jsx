@@ -18,13 +18,14 @@ import {
   FiUsers,
 } from 'react-icons/fi';
 import {
-  GLASS_CARD_STYLE,
   HRD_DECISION_STATUSES,
   STATUS_DOT_STYLE,
   STATUS_PILL_STYLE,
+  getGlassCardStyle,
   getGlassEnterMotion,
 } from './hrdTheme';
 import { normalizeScreeningResult, resolveUploadUrl } from '../../services/api';
+import { useTheme } from '../../context/ThemeContext';
 
 const QUICK_NOTES = [
   'Lolos screening awal, silakan tunggu jadwal wawancara.',
@@ -57,7 +58,7 @@ function ScreeningBulletList({ items, dotClassName = 'bg-white/60' }) {
 
 // Tombol "Hitung Ulang AI": memicu re-screen hasil screening AI pelamar dan
 // menampilkan indikator loading (spinner) selama proses berjalan.
-function RescreenAiButton({ onClick, loading, disabled }) {
+function RescreenAiButton({ onClick, loading, disabled, isLight }) {
   return (
     <button
       type="button"
@@ -66,7 +67,13 @@ function RescreenAiButton({ onClick, loading, disabled }) {
       className="btn-glass inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold text-white cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
     >
       {loading ? (
-        <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+        <span
+          className={`w-3 h-3 rounded-full border-2 animate-spin ${
+            isLight
+              ? 'border-[#1a2216]/25 border-t-[#1a2216]'
+              : 'border-white/30 border-t-white'
+          }`}
+        />
       ) : (
         <FiRefreshCw size={11} className="text-[#ef9c44]" />
       )}
@@ -92,6 +99,8 @@ function HRDApplicantsTab({
   onRescreenApplicant,
   onJumpToVacancy,
 }) {
+  const { isLight } = useTheme();
+  const cardStyle = getGlassCardStyle(isLight);
   const activeApplicant =
     filteredApplications.find((a) => a.id === selectedApplicantId) ||
     filteredApplications[0] ||
@@ -222,7 +231,7 @@ function HRDApplicantsTab({
         {/* Column 1: Left Glass List Panel */}
         <motion.div
           {...getGlassEnterMotion(1)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="lg:col-span-4 xl:col-span-3 rounded-3xl border border-white/16 p-4 flex flex-col gap-3.5 min-h-[380px]"
         >
           <div className="relative">
@@ -315,7 +324,7 @@ function HRDApplicantsTab({
         {/* Column 2: Center Detail, Status Control & Live Message to Applicant */}
         <motion.div
           {...getGlassEnterMotion(2)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="lg:col-span-8 xl:col-span-6 rounded-3xl border border-white/16 p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
           {!activeApplicant ? (
@@ -401,6 +410,7 @@ function HRDApplicantsTab({
                       onClick={handleRescreen}
                       loading={isRescreening}
                       disabled={!onRescreenApplicant}
+                      isLight={isLight}
                     />
                   </div>
                 )}
@@ -417,6 +427,7 @@ function HRDApplicantsTab({
                           onClick={handleRescreen}
                           loading={isRescreening}
                           disabled={!onRescreenApplicant}
+                          isLight={isLight}
                         />
                         <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-100 border border-sky-400/35">
                           {screeningStatus || 'SCREENED'}
@@ -718,7 +729,7 @@ function HRDApplicantsTab({
         {/* Column 3: Right Profile & Vacancy Info Panel */}
         <motion.div
           {...getGlassEnterMotion(3)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="lg:col-span-12 xl:col-span-3 rounded-3xl border border-white/16 p-5 flex flex-col justify-between gap-5"
         >
           {!activeApplicant ? (

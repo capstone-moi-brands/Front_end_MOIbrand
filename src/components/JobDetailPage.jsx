@@ -13,6 +13,8 @@ import {
   FiUsers,
 } from 'react-icons/fi';
 import { PRIORITY_META, isVacancyPublished } from '../data/jobs';
+import { useTheme } from '../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
 
 // Pastikan sebuah field selalu berupa array string agar daftar bisa dirender
 // dengan aman, meski data dari cache/backend tersimpan sebagai teks multi-baris.
@@ -30,6 +32,7 @@ function asList(value) {
 }
 
 function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
+  const { isLight } = useTheme();
   const [saved, setSaved] = useState(false);
   const priorityInfo = PRIORITY_META[job.priority] || PRIORITY_META.new;
   const isAvailable = isVacancyPublished(job);
@@ -40,10 +43,11 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
     <div className="relative min-h-screen w-full bg-[#080b06] text-white overflow-x-hidden">
       {/* Ambient MOI Fresh Green & Espresso Brown Background */}
       <div
-        className="fixed inset-0 pointer-events-none"
+        className="fixed inset-0 pointer-events-none transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
+          background: isLight
+            ? 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), radial-gradient(ellipse 40% 40% at 50% 45%, rgba(0, 174, 239, 0.07) 0%, transparent 70%), linear-gradient(145deg, #F5EDE4 0%, #E9D9CA 52%, #E2CFC0 100%)'
+            : 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
         }}
       />
 
@@ -58,6 +62,7 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
             <FiArrowLeft size={14} />
             Kembali ke Portal
           </button>
+          <ThemeSwitch size="sm" />
         </div>
       </header>
 
@@ -67,7 +72,9 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
           initial={{ opacity: 0, y: 16 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-          className="rounded-3xl bg-white/[0.04] border border-white/15 backdrop-blur-xl p-6 sm:p-8 shadow-[0_24px_60px_rgba(0,0,0,0.55)] space-y-7"
+          className={`rounded-3xl bg-white/[0.04] border border-white/15 backdrop-blur-xl p-6 sm:p-8 space-y-7 ${
+            isLight ? 'shadow-[0_20px_50px_rgba(30,38,22,0.08)]' : 'shadow-[0_24px_60px_rgba(0,0,0,0.55)]'
+          }`}
         >
           {/* Top Overview */}
           <div className="flex flex-col sm:flex-row sm:items-start gap-5">

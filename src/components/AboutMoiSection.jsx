@@ -97,7 +97,7 @@ function AboutMoiSection() {
                 transition={{ duration: 0.4, delay: idx * 0.06 }}
                 className="rounded-2xl bg-white/[0.04] border border-white/10 p-5 backdrop-blur-md flex flex-col gap-4"
               >
-                <div className="h-20 rounded-xl bg-white/[0.94] flex items-center justify-center p-3">
+                <div className="h-20 rounded-xl bg-white/[0.94] border border-black/[0.06] flex items-center justify-center p-3">
                   <img
                     src={item.logo}
                     alt={item.name}

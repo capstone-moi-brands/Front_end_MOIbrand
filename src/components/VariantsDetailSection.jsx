@@ -1,8 +1,13 @@
 import { AnimatePresence, motion } from 'framer-motion';
 import { FiCheckCircle, FiClock, FiHeart } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
 
 function VariantsDetailSection({ products, activeIndex, onSelectVariant }) {
+  const { isLight } = useTheme();
   const activeProduct = products[activeIndex];
+  const cardGlow = isLight
+    ? activeProduct.lightSpotlightColor || activeProduct.spotlightColor
+    : activeProduct.spotlightColor;
 
   return (
     <section
@@ -12,7 +17,7 @@ function VariantsDetailSection({ products, activeIndex, onSelectVariant }) {
       {/* Subtle ambient glow */}
       <div
         className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[560px] h-[300px] rounded-full blur-[120px] pointer-events-none transition-colors duration-700"
-        style={{ background: activeProduct.spotlightColor }}
+        style={{ background: cardGlow }}
       />
 
       <div className="relative max-w-[1120px] mx-auto">
@@ -68,7 +73,9 @@ function VariantsDetailSection({ products, activeIndex, onSelectVariant }) {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -12 }}
             transition={{ duration: 0.34, ease: [0.22, 1, 0.36, 1] }}
-            className="rounded-2xl bg-white/[0.04] border border-white/10 backdrop-blur-md p-5 sm:p-6 lg:p-7 shadow-[0_20px_50px_rgba(0,0,0,0.45)]"
+            className={`rounded-2xl bg-white/[0.04] border border-white/10 backdrop-blur-md p-5 sm:p-6 lg:p-7 ${
+              isLight ? 'shadow-[0_18px_42px_rgba(30,38,22,0.08)]' : 'shadow-[0_20px_50px_rgba(0,0,0,0.45)]'
+            }`}
           >
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
               {/* Left — Product Visual */}
@@ -76,12 +83,16 @@ function VariantsDetailSection({ products, activeIndex, onSelectVariant }) {
                 <div className="relative w-full h-44 sm:h-52 flex items-center justify-center">
                   <div
                     className="absolute inset-6 rounded-full blur-3xl opacity-65"
-                    style={{ background: activeProduct.spotlightColor }}
+                    style={{ background: cardGlow }}
                   />
                   <img
                     src={activeProduct.image}
                     alt={activeProduct.name}
-                    className="relative z-10 max-h-40 sm:max-h-48 w-auto object-contain drop-shadow-[0_14px_24px_rgba(0,0,0,0.7)]"
+                    className={`relative z-10 max-h-40 sm:max-h-48 w-auto object-contain ${
+                      isLight
+                        ? 'drop-shadow-[0_12px_20px_rgba(40,32,16,0.22)]'
+                        : 'drop-shadow-[0_14px_24px_rgba(0,0,0,0.7)]'
+                    }`}
                   />
                 </div>
               </div>

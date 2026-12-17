@@ -1,6 +1,8 @@
 import { useState, useRef } from 'react';
 import { addApplication } from '../data/jobs';
 import { applicationsApi } from '../services/api';
+import { useTheme } from '../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
 import {
   FiArrowLeft,
   FiArrowRight,
@@ -62,6 +64,7 @@ const MONTHS = [
 const YEARS = Array.from({ length: 20 }, (_, i) => String(2026 - i));
 
 function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFinishDone }) {
+  const { isLight } = useTheme();
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
@@ -418,10 +421,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     return (
       <div className="relative min-h-screen w-full bg-[#080b06] text-slate-900 flex items-center justify-center p-6">
         <div
-          className="fixed inset-0 pointer-events-none"
+          className="fixed inset-0 pointer-events-none transition-all duration-500"
           style={{
-            background:
-              'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
+            background: isLight
+              ? 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), linear-gradient(145deg, #F5EDE4 0%, #E9D9CA 52%, #E2CFC0 100%)'
+              : 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
           }}
         />
         <div className="relative z-10 max-w-md w-full rounded-2xl bg-white border border-slate-200 p-8 text-center shadow-2xl">
@@ -451,10 +455,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     <div className="relative min-h-screen w-full bg-[#080b06] text-slate-900 pb-16">
       {/* MOI Fresh Green & Espresso Brown Ambient Background */}
       <div
-        className="fixed inset-0 pointer-events-none"
+        className="fixed inset-0 pointer-events-none transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
+          background: isLight
+            ? 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), linear-gradient(145deg, #F5EDE4 0%, #E9D9CA 52%, #E2CFC0 100%)'
+            : 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
         }}
       />
 
@@ -469,9 +474,12 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             <FiArrowLeft size={15} />
             Lihat deskripsi pekerjaan
           </button>
-          <div className="text-right">
-            <p className="text-xs font-semibold text-white">{job.name}</p>
-            <p className="text-[11px] text-white/55">{job.company}</p>
+          <div className="flex items-center gap-3">
+            <div className="text-right">
+              <p className="text-xs font-semibold text-white">{job.name}</p>
+              <p className="text-[11px] text-white/55">{job.company}</p>
+            </div>
+            <ThemeSwitch size="sm" />
           </div>
         </div>
       </header>

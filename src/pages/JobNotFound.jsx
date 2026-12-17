@@ -1,15 +1,18 @@
 import { Link } from 'react-router-dom';
 import { FiArrowLeft, FiSearch } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
 
 // Empty state ketika lowongan dengan :id tidak ditemukan (mis. data sudah dihapus).
 function JobNotFound() {
+  const { isLight } = useTheme();
   return (
     <div className="relative min-h-screen w-full bg-[#080b06] text-white flex items-center justify-center p-6">
       <div
-        className="fixed inset-0 pointer-events-none"
+        className="fixed inset-0 pointer-events-none transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
+          background: isLight
+            ? 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), linear-gradient(145deg, #F5EDE4 0%, #E9D9CA 52%, #E2CFC0 100%)'
+            : 'radial-gradient(ellipse 65% 60% at 15% 88%, rgba(102, 56, 18, 0.45) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 15%, rgba(34, 64, 22, 0.48) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #12100b 52%, #070604 100%)',
         }}
       />
       <div className="relative z-10 max-w-md w-full rounded-3xl bg-white/[0.04] border border-white/15 backdrop-blur-xl p-8 text-center shadow-2xl space-y-4">

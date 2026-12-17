@@ -1,6 +1,8 @@
 import { motion } from 'framer-motion';
 import { FiCheckCircle, FiEye, FiRefreshCw, FiShield, FiSidebar, FiUser } from 'react-icons/fi';
-import { GLASS_CARD_STYLE, getGlassEnterMotion } from './hrdTheme';
+import { getGlassCardStyle, getGlassEnterMotion } from './hrdTheme';
+import { useTheme } from '../../context/ThemeContext';
+import ThemeSwitch from '../ThemeSwitch';
 
 function HRDSettingsTab({
   user,
@@ -10,6 +12,8 @@ function HRDSettingsTab({
   onOpenApplicantPortal,
   stats,
 }) {
+  const { isLight } = useTheme();
+  const cardStyle = getGlassCardStyle(isLight);
   return (
     <div className="space-y-5">
       <motion.div {...getGlassEnterMotion(0)}>
@@ -24,7 +28,7 @@ function HRDSettingsTab({
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <motion.div
           {...getGlassEnterMotion(1)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="rounded-3xl border border-white/16 p-5 sm:p-6 space-y-4"
         >
           <div className="flex items-center gap-3">
@@ -65,11 +69,21 @@ function HRDSettingsTab({
               {sidebarExpanded ? 'Perkecil' : 'Perluas'}
             </button>
           </div>
+
+          <div className="p-3.5 rounded-2xl bg-white/[0.05] border border-white/10 flex items-center justify-between gap-3">
+            <div>
+              <p className="text-xs font-semibold text-white">Tema Tampilan Website</p>
+              <p className="text-[11px] text-white/55">
+                {isLight ? 'Light Mode (Cerah & Segar)' : 'Dark Mode (Gelap & Elegan)'}
+              </p>
+            </div>
+            <ThemeSwitch size="md" />
+          </div>
         </motion.div>
 
         <motion.div
           {...getGlassEnterMotion(2)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="rounded-3xl border border-white/16 p-5 sm:p-6 space-y-4 flex flex-col justify-between"
         >
           <div className="space-y-2">

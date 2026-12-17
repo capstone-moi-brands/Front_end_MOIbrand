@@ -14,19 +14,21 @@ import {
 import { isVacancyPublished } from '../../data/jobs';
 import {
   APPLICATION_STATUSES,
-  GLASS_CARD_STYLE,
   STATUS_PILL_STYLE,
   V57_EASE,
+  getGlassCardStyle,
   getGlassEnterMotion,
 } from './hrdTheme';
+import { useTheme } from '../../context/ThemeContext';
 
 function StatsCard({ title, value, sub, change, icon: Icon, accentColor, sparkPoints, index, onClick }) {
+  const { isLight } = useTheme();
   return (
     <motion.div
       {...getGlassEnterMotion(index)}
       whileHover={{ y: -5 }}
       onClick={onClick}
-      style={GLASS_CARD_STYLE}
+      style={getGlassCardStyle(isLight)}
       className={`rounded-2xl border border-white/16 p-4 sm:p-5 flex flex-col justify-between gap-3 transition-colors hover:border-white/30 ${
         onClick ? 'cursor-pointer' : ''
       }`}
@@ -72,6 +74,8 @@ function HRDOverviewTab({
   onSelectApplicant,
   onSendBroadcast,
 }) {
+  const { isLight } = useTheme();
+  const cardStyle = getGlassCardStyle(isLight);
   const [chartMode, setChartMode] = useState('occupancy'); // 'occupancy' | 'pipeline' | 'divisions'
   const [broadcastText, setBroadcastText] = useState('');
 
@@ -244,7 +248,7 @@ function HRDOverviewTab({
       <motion.form
         {...getGlassEnterMotion(5)}
         onSubmit={handleBroadcastSubmit}
-        style={GLASS_CARD_STYLE}
+        style={cardStyle}
         className="rounded-2xl border border-white/16 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
       >
         <div className="flex items-center gap-2.5 shrink-0">
@@ -295,7 +299,7 @@ function HRDOverviewTab({
         {/* Left: Animated Glass Bar Chart */}
         <motion.div
           {...getGlassEnterMotion(6)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="lg:col-span-7 rounded-3xl border border-white/16 p-5 sm:p-6 flex flex-col justify-between gap-5"
         >
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -331,7 +335,7 @@ function HRDOverviewTab({
                   onClick={() => setChartMode(opt.id)}
                   className={`px-3 py-1 rounded-full text-[11px] font-medium transition-all cursor-pointer ${
                     chartMode === opt.id
-                      ? 'bg-white text-[#12160e] shadow-sm font-semibold'
+                      ? 'hrd-active-pill hrd-active-label bg-white text-[#12160e] shadow-sm font-semibold'
                       : 'text-white/70 hover:text-white'
                   }`}
                 >
@@ -363,8 +367,12 @@ function HRDOverviewTab({
                     }}
                     className={`w-full rounded-t-2xl border transition-shadow ${
                       bar.highlight
-                        ? 'bg-gradient-to-t from-[#6fb34c]/75 via-[#ef9c44]/80 to-[#ffd296] border-[#ffcf94]/60 shadow-[0_0_26px_rgba(239,156,68,0.35)]'
-                        : 'bg-gradient-to-t from-white/[0.06] to-white/[0.22] border-white/20'
+                        ? isLight
+                          ? 'bg-gradient-to-t from-[#4D6080]/85 via-[#F4721E]/88 to-[#FFA866] border-[#F4721E]/65 shadow-[0_0_24px_rgba(244,114,30,0.3)]'
+                          : 'bg-gradient-to-t from-[#6fb34c]/75 via-[#ef9c44]/80 to-[#ffd296] border-[#ffcf94]/60 shadow-[0_0_26px_rgba(239,156,68,0.35)]'
+                        : isLight
+                          ? 'bg-gradient-to-t from-[#4D6080]/30 to-[#4D6080]/65 border-[#4D6080]/40'
+                          : 'bg-gradient-to-t from-white/[0.06] to-white/[0.22] border-white/20'
                     }`}
                   />
                 </div>
@@ -379,7 +387,7 @@ function HRDOverviewTab({
         {/* Right: Prioritas & Pelamar Terbaru */}
         <motion.div
           {...getGlassEnterMotion(7)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="lg:col-span-5 rounded-3xl border border-white/16 p-5 sm:p-6 flex flex-col justify-between gap-4"
         >
           <div className="flex items-center justify-between">

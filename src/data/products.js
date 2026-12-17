@@ -51,8 +51,11 @@ const products = [
     image: saladMoiImg,
     imageType: 'bowl',
     spotlightColor: 'rgba(130, 148, 42, 0.24)',
+    lightSpotlightColor: 'rgba(244, 114, 30, 0.22)',
     bgGradient:
       'radial-gradient(ellipse 68% 60% at 24% 88%, rgba(112, 68, 18, 0.56) 0%, transparent 62%), radial-gradient(ellipse 65% 55% at 72% 24%, rgba(34, 52, 18, 0.65) 0%, transparent 64%), linear-gradient(145deg, #0b1108 0%, #15180c 48%, #070705 100%)',
+    lightBgGradient:
+      'radial-gradient(ellipse 66% 58% at 22% 88%, rgba(244, 114, 30, 0.22) 0%, transparent 62%), radial-gradient(ellipse 65% 56% at 76% 22%, rgba(77, 96, 128, 0.2) 0%, transparent 64%), radial-gradient(ellipse 42% 44% at 50% 58%, rgba(0, 174, 239, 0.08) 0%, transparent 72%), linear-gradient(145deg, #F6EDE4 0%, #E9D9CA 50%, #E3D0BF 100%)',
     garnishes: [
       { src: kiwiImg, alt: 'Kiwi', pos: { bottom: '16%', left: '36%' }, size: 68, rotate: -22, delay: 0.05, depth: 1.2 },
       { src: strawberryImg, alt: 'Strawberry', pos: { bottom: '10%', left: '39%' }, size: 62, rotate: -14, delay: 0.1, depth: 1.4 },
@@ -85,8 +88,11 @@ const products = [
     image: holaJusImg,
     imageType: 'cup',
     spotlightColor: 'rgba(182, 24, 92, 0.28)',
+    lightSpotlightColor: 'rgba(244, 114, 30, 0.2)',
     bgGradient:
       'radial-gradient(ellipse 65% 58% at 24% 88%, rgba(110, 62, 16, 0.56) 0%, transparent 62%), radial-gradient(ellipse 65% 55% at 72% 24%, rgba(36, 48, 20, 0.6) 0%, transparent 64%), radial-gradient(ellipse 38% 42% at 50% 62%, rgba(156, 20, 74, 0.25) 0%, transparent 70%), linear-gradient(145deg, #0b1108 0%, #16140c 48%, #070705 100%)',
+    lightBgGradient:
+      'radial-gradient(ellipse 65% 58% at 22% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 56% at 76% 22%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), radial-gradient(ellipse 40% 42% at 50% 62%, rgba(219, 74, 134, 0.14) 0%, transparent 70%), linear-gradient(145deg, #F6EDE4 0%, #E9D9CA 50%, #E5D2C3 100%)',
     garnishes: [
       { src: dragonFruitImg, alt: 'Dragon Fruit Left', pos: { bottom: '12%', left: '39%' }, size: 98, rotate: -26, delay: 0.06, depth: 0.9 },
       { src: dragonFruitImg, alt: 'Dragon Fruit Top Left', pos: { bottom: '33%', left: '38%' }, size: 58, rotate: 32, delay: 0.12, depth: 1.3 },
@@ -119,8 +125,11 @@ const products = [
     image: kopiBuahImg,
     imageType: 'cup',
     spotlightColor: 'rgba(180, 92, 28, 0.34)',
+    lightSpotlightColor: 'rgba(244, 114, 30, 0.24)',
     bgGradient:
       'radial-gradient(ellipse 68% 60% at 24% 88%, rgba(124, 68, 16, 0.62) 0%, transparent 62%), radial-gradient(ellipse 65% 55% at 72% 24%, rgba(30, 48, 18, 0.65) 0%, transparent 64%), radial-gradient(ellipse 36% 42% at 50% 60%, rgba(155, 62, 18, 0.28) 0%, transparent 72%), linear-gradient(145deg, #0b1108 0%, #17130b 48%, #070705 100%)',
+    lightBgGradient:
+      'radial-gradient(ellipse 68% 60% at 22% 88%, rgba(244, 114, 30, 0.24) 0%, transparent 62%), radial-gradient(ellipse 65% 55% at 76% 22%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), radial-gradient(ellipse 38% 42% at 50% 60%, rgba(0, 174, 239, 0.09) 0%, transparent 72%), linear-gradient(145deg, #F6EDE4 0%, #E9D9CA 50%, #E2CFC0 100%)',
     garnishes: [
       { src: mintImg, alt: 'Mint Behind Cup', pos: { bottom: '18%', left: '57%' }, size: 78, rotate: 24, delay: 0.06, depth: 0.9 },
       { src: iceImg, alt: 'Ice Cube Left', pos: { bottom: '15%', left: '34%' }, size: 54, rotate: -18, delay: 0.1, depth: 1.3 },
@@ -151,8 +160,11 @@ const products = [
     image: eatfitImg,
     imageType: 'bowl',
     spotlightColor: 'rgba(176, 122, 32, 0.3)',
+    lightSpotlightColor: 'rgba(244, 114, 30, 0.22)',
     bgGradient:
       'radial-gradient(ellipse 68% 60% at 24% 88%, rgba(138, 86, 20, 0.6) 0%, transparent 62%), radial-gradient(ellipse 65% 55% at 72% 24%, rgba(32, 50, 18, 0.65) 0%, transparent 64%), linear-gradient(145deg, #0b1108 0%, #16140b 48%, #070705 100%)',
+    lightBgGradient:
+      'radial-gradient(ellipse 68% 60% at 22% 88%, rgba(244, 114, 30, 0.22) 0%, transparent 62%), radial-gradient(ellipse 65% 55% at 76% 22%, rgba(77, 96, 128, 0.2) 0%, transparent 64%), radial-gradient(ellipse 40% 42% at 50% 58%, rgba(0, 174, 239, 0.08) 0%, transparent 72%), linear-gradient(145deg, #F6EDE4 0%, #E9D9CA 50%, #E2CFC0 100%)',
     garnishes: [
       { src: broccoliImg, alt: 'Broccoli Top Left', pos: { bottom: '46%', left: '36%' }, size: 60, rotate: -18, delay: 0.06, depth: 1.1 },
       { src: broccoliImg, alt: 'Broccoli Bottom Left', pos: { bottom: '11%', left: '35%' }, size: 76, rotate: 16, delay: 0.1, depth: 1.4 },

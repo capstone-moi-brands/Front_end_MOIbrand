@@ -1,9 +1,12 @@
 import { useMemo } from 'react';
 import { motion } from 'framer-motion';
 import { FiArrowUpRight, FiUsers } from 'react-icons/fi';
-import { GLASS_CARD_STYLE, getGlassEnterMotion } from './hrdTheme';
+import { getGlassCardStyle, getGlassEnterMotion } from './hrdTheme';
+import { useTheme } from '../../context/ThemeContext';
 
 function HRDDivisionsTab({ vacancies, applications, onSelectDivision }) {
+  const { isLight } = useTheme();
+  const cardStyle = getGlassCardStyle(isLight);
   const divisions = useMemo(() => {
     const map = new Map();
     vacancies.forEach((v) => {
@@ -65,8 +68,8 @@ function HRDDivisionsTab({ vacancies, applications, onSelectDivision }) {
               whileHover={{ y: -5 }}
               onClick={() => onSelectDivision(div.department)}
               style={{
-                ...GLASS_CARD_STYLE,
-                background: `radial-gradient(circle at 85% 15%, ${div.accent || 'rgba(111,179,76,0.18)'}, transparent 58%), ${GLASS_CARD_STYLE.background}`,
+                ...cardStyle,
+                background: `radial-gradient(circle at 85% 15%, ${div.accent || 'rgba(111,179,76,0.18)'}, transparent 58%), ${cardStyle.background}`,
               }}
               className="text-left rounded-3xl border border-white/16 hover:border-white/30 p-5 space-y-4 transition-colors cursor-pointer"
             >
