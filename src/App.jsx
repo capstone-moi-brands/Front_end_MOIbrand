@@ -1,12 +1,16 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
-import LandingPage from './pages/LandingPage';
-import AuthPageRoute from './pages/AuthPageRoute';
-import HRDPage from './pages/HRDPage';
-import JobsLayout from './pages/JobsLayout';
-import JobDetailRoute from './pages/JobDetailRoute';
-import JobApplyRoute from './pages/JobApplyRoute';
-import DashboardPage from './components/DashboardPage';
-import { AuthRoute, GuestRoute, HRDRoute } from './components/routes/ProtectedRoute';
+import { Navigate, Route, Routes } from "react-router-dom";
+import LandingPage from "./pages/LandingPage";
+import AuthPageRoute from "./pages/AuthPageRoute";
+import HRDPage from "./pages/HRDPage";
+import JobsLayout from "./pages/JobsLayout";
+import JobDetailRoute from "./pages/JobDetailRoute";
+import JobApplyRoute from "./pages/JobApplyRoute";
+import DashboardPage from "./components/DashboardPage";
+import {
+  AuthRoute,
+  GuestRoute,
+  HRDRoute,
+} from "./components/routes/ProtectedRoute";
 
 function App() {
   return (
