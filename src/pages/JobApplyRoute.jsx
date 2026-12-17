@@ -9,7 +9,7 @@ import { useJobs } from '../context/JobsContext';
 function JobApplyRoute() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { user } = useAuth();
+  const { user, setUser } = useAuth();
   const { getJobById, isJobApplied, loading, refresh } = useJobs();
 
   const job = getJobById(id);
@@ -22,6 +22,7 @@ function JobApplyRoute() {
       job={job}
       user={user}
       alreadyApplied={isJobApplied(job.id)}
+      onProfileUpdated={setUser}
       onBackToDetail={() => navigate(`/jobs/${job.id}`)}
       onFinishDone={() => {
         // Segarkan data lamaran agar badge "Sudah Dilamar" langsung akurat.

@@ -21,6 +21,27 @@ import { useAuth } from './AuthContext';
 // pengambilan data berulang maupun state yang berbeda antar halaman.
 const JobsContext = createContext(null);
 
+const BOOKMARKS_STORAGE_KEY = 'moi_fresh_bookmarks_v1';
+
+function readBookmarkMap() {
+  try {
+    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveBookmarkMap(map) {
+  try {
+    localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(map));
+  } catch {
+    // Abaikan error kuota penyimpanan lokal.
+  }
+}
+
 export function JobsProvider({ children }) {
   const { user } = useAuth();
   const [vacancies, setVacancies] = useState(() => loadVacancies());
@@ -33,6 +54,19 @@ export function JobsProvider({ children }) {
 
   const isLoggedIn = Boolean(user);
   const userEmail = String(user?.email || '').trim().toLowerCase();
+  const bookmarkUserKey = userEmail || 'guest';
+
+  const [bookmarkMap, setBookmarkMap] = useState(() => readBookmarkMap());
+
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === BOOKMARKS_STORAGE_KEY) {
+        setBookmarkMap(readBookmarkMap());
+      }
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const refresh = useCallback(async () => {
     if (loadingRef.current) return;
@@ -126,17 +160,66 @@ export function JobsProvider({ children }) {
     [appliedJobIds]
   );
 
+  const bookmarkedIds = useMemo(() => {
+    const list = bookmarkMap[bookmarkUserKey];
+    return Array.isArray(list) ? list.map((id) => String(id)).filter(Boolean) : [];
+  }, [bookmarkMap, bookmarkUserKey]);
+
+  const bookmarkedJobIds = useMemo(() => new Set(bookmarkedIds), [bookmarkedIds]);
+
+  const bookmarkedJobs = useMemo(() => {
+    const byId = new Map(vacancies.map((job) => [String(job.id), job]));
+    return bookmarkedIds.map((id) => byId.get(id)).filter(Boolean);
+  }, [vacancies, bookmarkedIds]);
+
+  const isJobBookmarked = useCallback(
+    (id) => bookmarkedJobIds.has(String(id ?? '')),
+    [bookmarkedJobIds]
+  );
+
+  const toggleBookmark = useCallback(
+    (id) => {
+      const key = String(id ?? '');
+      if (!key) return;
+      setBookmarkMap((prevMap) => {
+        const prevList = Array.isArray(prevMap[bookmarkUserKey])
+          ? prevMap[bookmarkUserKey].map((item) => String(item)).filter(Boolean)
+          : [];
+        const nextList = prevList.includes(key)
+          ? prevList.filter((item) => item !== key)
+          : [key, ...prevList];
+        const nextMap = { ...prevMap, [bookmarkUserKey]: nextList };
+        saveBookmarkMap(nextMap);
+        return nextMap;
+      });
+    },
+    [bookmarkUserKey]
+  );
+
+  const clearBookmarks = useCallback(() => {
+    setBookmarkMap((prevMap) => {
+      const nextMap = { ...prevMap, [bookmarkUserKey]: [] };
+      saveBookmarkMap(nextMap);
+      return nextMap;
+    });
+  }, [bookmarkUserKey]);
+
   const value = useMemo(
     () => ({
       vacancies,
       applications,
       myApplications,
       appliedJobIds,
+      bookmarkedJobIds,
+      bookmarkedJobs,
       loading,
       error,
       refresh,
       getJobById,
       isJobApplied,
+      isJobBookmarked,
+      toggleBookmark,
+      clearBookmarks,
       userEmail,
     }),
     [
@@ -144,11 +227,16 @@ export function JobsProvider({ children }) {
       applications,
       myApplications,
       appliedJobIds,
+      bookmarkedJobIds,
+      bookmarkedJobs,
       loading,
       error,
       refresh,
       getJobById,
       isJobApplied,
+      isJobBookmarked,
+      toggleBookmark,
+      clearBookmarks,
       userEmail,
     ]
   );

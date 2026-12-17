@@ -1,9 +1,10 @@
-import { useState, useRef } from 'react';
+import { useState, useRef, useEffect, useId } from 'react';
 import { addApplication } from '../data/jobs';
-import { applicationsApi } from '../services/api';
+import { applicationsApi, profileApi, extractUser, resolveUploadUrl } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import ThemeSwitch from './ThemeSwitch';
 import {
+  FiAlertCircle,
   FiArrowLeft,
   FiArrowRight,
   FiCamera,
@@ -16,16 +17,50 @@ import {
   FiMapPin,
   FiPhone,
   FiPlus,
+  FiTrash2,
   FiUpload,
   FiX,
 } from 'react-icons/fi';
 
 const STEPS = [
+  'Lengkapi Profil',
   'Pilih dokumen',
   'Jawab pertanyaan perusahaan',
-  'Perbarui Profil',
   'Review dan kirim',
 ];
+
+const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
+const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+
+function parseJsonArray(value) {
+  if (Array.isArray(value)) return value;
+  if (typeof value === 'string') {
+    try {
+      const parsed = JSON.parse(value);
+      return Array.isArray(parsed) ? parsed : [];
+    } catch {
+      return [];
+    }
+  }
+  return [];
+}
+
+function normalizeStringList(value) {
+  return parseJsonArray(value)
+    .map((item) => (typeof item === 'string' ? item.trim() : ''))
+    .filter(Boolean);
+}
+
+function normalizeCareerList(value) {
+  return parseJsonArray(value)
+    .filter((item) => item && typeof item === 'object' && item.position && item.company)
+    .map((item) => ({
+      position: String(item.position).trim(),
+      company: String(item.company).trim(),
+      period: String(item.period || '').trim(),
+      desc: String(item.desc || '').trim(),
+    }));
+}
 
 // Batas panjang teks surat lamaran untuk opsi "Tulis surat lamaran".
 const COVER_TEXT_MIN = 200;
@@ -63,24 +98,68 @@ const MONTHS = [
 
 const YEARS = Array.from({ length: 20 }, (_, i) => String(2026 - i));
 
-function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFinishDone }) {
+function JobApplyPage({
+  job,
+  user,
+  alreadyApplied = false,
+  onProfileUpdated,
+  onBackToDetail,
+  onFinishDone,
+}) {
   const { isLight } = useTheme();
+  const fieldIdPrefix = useId();
+  const stepHeadingRef = useRef(null);
+  const shouldFocusHeadingRef = useRef(false);
+  const dirtyProfileFieldsRef = useRef(new Set());
   const [step, setStep] = useState(0);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
+  const [profileLoading, setProfileLoading] = useState(true);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [profileSaveError, setProfileSaveError] = useState('');
   // Terkunci bila lowongan ini sudah pernah dilamar (dari /api/applications/my atau respons 409).
   const [blockedAlreadyApplied, setBlockedAlreadyApplied] = useState(Boolean(alreadyApplied));
   const isAlreadyApplied = blockedAlreadyApplied || Boolean(alreadyApplied);
 
-  // Applicant banner data (email synced from signed-in account)
-  const [editingBanner, setEditingBanner] = useState(false);
-  const [applicantName, setApplicantName] = useState(user?.name || 'Pelamar MOI Fresh');
-  const [applicantLocation, setApplicantLocation] = useState('Semarang, Jawa Tengah');
-  const [applicantPhone, setApplicantPhone] = useState('+62 812-3456-7890');
-  const applicantEmail = user?.email || 'pelamar@gmail.com';
+  // Applicant profile & contact data (synced from signed-in account, without fake defaults)
+  const [applicantName, setApplicantName] = useState(() => (user?.name || '').trim());
+  const [applicantLocation, setApplicantLocation] = useState(() => (user?.location || '').trim());
+  const [applicantPhone, setApplicantPhone] = useState(() => (user?.phone || '').trim());
+  const [applicantEmail, setApplicantEmail] = useState(() => (user?.email || '').trim());
+  const [editingBanner, setEditingBanner] = useState(() => {
+    const phoneDigits = String(user?.phone || '').replace(/\D/g, '');
+    return !(user?.name || '').trim() || !(user?.location || '').trim() || phoneDigits.length < 8;
+  });
 
-  // Step 1: AI Screening Consent & Pilih dokumen
+  // Step 1: Lengkapi Profil (Onboarding & Profil Pelamar)
+  const photoInputRef = useRef(null);
+  const [profilePhoto, setProfilePhoto] = useState(() => resolveUploadUrl(user?.avatarUrl));
+  const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+  const [photoError, setPhotoError] = useState('');
+  const [freshGrad, setFreshGrad] = useState(() => Boolean(user?.isFreshGraduate));
+  const [careerPos, setCareerPos] = useState('');
+  const [careerCompany, setCareerCompany] = useState('');
+  const [careerStartMonth, setCareerStartMonth] = useState('Bulan');
+  const [careerStartYear, setCareerStartYear] = useState('Tahun');
+  const [careerEndMonth, setCareerEndMonth] = useState('Bulan');
+  const [careerEndYear, setCareerEndYear] = useState('Tahun');
+  const [stillWorking, setStillWorking] = useState(false);
+  const [careerDesc, setCareerDesc] = useState('');
+  const [careers, setCareers] = useState(() => normalizeCareerList(user?.careerHistory));
+
+  const [showEduForm, setShowEduForm] = useState(false);
+  const [eduInput, setEduInput] = useState('');
+  const [educations, setEducations] = useState(() => normalizeStringList(user?.education));
+
+  const [showCertForm, setShowCertForm] = useState(false);
+  const [certInput, setCertInput] = useState('');
+  const [certificates, setCertificates] = useState(() => normalizeStringList(user?.certifications));
+
+  const [skillInput, setSkillInput] = useState('');
+  const [skills, setSkills] = useState(() => normalizeStringList(user?.skills));
+
+  // Step 2: AI Screening Consent & Pilih dokumen
   // Screening AI bersifat wajib untuk semua pelamar, sehingga pilihan dikunci ke
   // 'agree' (tanpa opsi opt-out / review manual oleh tim HR).
   const [aiScreeningChoice] = useState('agree');
@@ -94,7 +173,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   // berkas lagi), sehingga tidak ada state file/opsi unggah yang perlu disimpan.
   const [coverText, setCoverText] = useState('');
 
-  // Step 2: Jawab pertanyaan perusahaan MOI brand
+  // Step 3: Jawab pertanyaan perusahaan MOI brand
   const [expectedSalary, setExpectedSalary] = useState('');
   const [qualification, setQualification] = useState('');
   const [willingness, setWillingness] = useState([]);
@@ -106,33 +185,110 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const [certError, setCertError] = useState('');
   const [skillError, setSkillError] = useState('');
 
-  // Step 3: Perbarui Profil
-  const photoInputRef = useRef(null);
-  const [profilePhoto, setProfilePhoto] = useState('');
-  const [freshGrad, setFreshGrad] = useState(false);
-  const [careerPos, setCareerPos] = useState('');
-  const [careerCompany, setCareerCompany] = useState('');
-  const [careerStartMonth, setCareerStartMonth] = useState('Bulan');
-  const [careerStartYear, setCareerStartYear] = useState('Tahun');
-  const [careerEndMonth, setCareerEndMonth] = useState('Bulan');
-  const [careerEndYear, setCareerEndYear] = useState('Tahun');
-  const [stillWorking, setStillWorking] = useState(false);
-  const [careerDesc, setCareerDesc] = useState('');
-  const [careers, setCareers] = useState([]);
-
-  const [showEduForm, setShowEduForm] = useState(false);
-  const [eduInput, setEduInput] = useState('');
-  const [educations, setEducations] = useState([]);
-
-  const [showCertForm, setShowCertForm] = useState(false);
-  const [certInput, setCertInput] = useState('');
-  const [certificates, setCertificates] = useState([]);
-
-  const [skillInput, setSkillInput] = useState('');
-  const [skills, setSkills] = useState(['Pelayanan Pelanggan', 'Kerja Tim']);
-
   // Step 4: Review & Submit
   const [agreed, setAgreed] = useState(true);
+
+  const markProfileDirty = (field) => {
+    dirtyProfileFieldsRef.current.add(field);
+  };
+
+  useEffect(() => {
+    if (!shouldFocusHeadingRef.current) return;
+    shouldFocusHeadingRef.current = false;
+    stepHeadingRef.current?.focus();
+  }, [step]);
+
+  useEffect(() => {
+    let active = true;
+
+    const loadLatestProfile = async () => {
+      try {
+        const result = await profileApi.get();
+        const serverUser = extractUser(result);
+        if (!active || !serverUser) return;
+
+        const dirty = dirtyProfileFieldsRef.current;
+        if (!dirty.has('name') && typeof serverUser.name === 'string') {
+          setApplicantName(serverUser.name.trim());
+        }
+        if (!dirty.has('location') && typeof serverUser.location === 'string') {
+          setApplicantLocation(serverUser.location.trim());
+        }
+        if (!dirty.has('phone') && typeof serverUser.phone === 'string') {
+          setApplicantPhone(serverUser.phone.trim());
+        }
+        if (typeof serverUser.email === 'string' && serverUser.email.trim()) {
+          setApplicantEmail(serverUser.email.trim());
+        }
+        if (!dirty.has('photo') && serverUser.avatarUrl) {
+          setProfilePhoto(resolveUploadUrl(serverUser.avatarUrl));
+        }
+        if (!dirty.has('freshGrad') && typeof serverUser.isFreshGraduate === 'boolean') {
+          setFreshGrad(serverUser.isFreshGraduate);
+        }
+        if (!dirty.has('careers')) {
+          const nextCareers = normalizeCareerList(serverUser.careerHistory);
+          if (nextCareers.length > 0) setCareers(nextCareers);
+        }
+        if (!dirty.has('educations')) {
+          const nextEdus = normalizeStringList(serverUser.education);
+          if (nextEdus.length > 0) setEducations(nextEdus);
+        }
+        if (!dirty.has('certificates')) {
+          const nextCerts = normalizeStringList(serverUser.certifications);
+          if (nextCerts.length > 0) setCertificates(nextCerts);
+        }
+        if (!dirty.has('skills')) {
+          const nextSkills = normalizeStringList(serverUser.skills);
+          if (nextSkills.length > 0) setSkills(nextSkills);
+        }
+
+        if (!dirty.has('name') && !dirty.has('location') && !dirty.has('phone')) {
+          const phoneOk = String(serverUser.phone || '').replace(/\D/g, '').length >= 8;
+          const contactReady =
+            Boolean((serverUser.name || '').trim()) &&
+            Boolean((serverUser.location || '').trim()) &&
+            phoneOk;
+          setEditingBanner(!contactReady);
+        }
+
+        onProfileUpdated?.(serverUser);
+      } catch {
+        // Tetap gunakan data user dari sesi/props bila endpoint profil belum tersedia.
+      } finally {
+        if (active) setProfileLoading(false);
+      }
+    };
+
+    loadLatestProfile();
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Kelengkapan profil untuk onboarding user baru pada Step 1 (Lengkapi Profil)
+  const applicantPhoneDigits = applicantPhone.replace(/\D/g, '');
+  const isContactComplete =
+    Boolean(applicantName.trim()) &&
+    Boolean(applicantLocation.trim()) &&
+    applicantPhoneDigits.length >= 8;
+  const isCareerComplete = freshGrad || careers.length > 0;
+  const isEducationComplete = educations.length > 0;
+  const isSkillsComplete = skills.length > 0;
+
+  const onboardingChecklist = [
+    { key: 'contact', label: 'Data Diri & Kontak', complete: isContactComplete },
+    { key: 'career', label: 'Riwayat Karir / Fresh Grad', complete: isCareerComplete },
+    { key: 'education', label: 'Pendidikan', complete: isEducationComplete },
+    { key: 'skills', label: 'Keahlian', complete: isSkillsComplete },
+  ];
+  const completedChecklistCount = onboardingChecklist.filter((item) => item.complete).length;
+  const isProfileIncomplete = completedChecklistCount < onboardingChecklist.length;
+  const profileProgressPercent = Math.round(
+    (completedChecklistCount / onboardingChecklist.length) * 100
+  );
+  const showContactInputs = editingBanner || !isContactComplete;
 
   // Validasi panjang surat lamaran (hanya membaca hasil trim() dari satu input manual).
   const coverTextLength = coverText.trim().length;
@@ -183,6 +339,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     }
     setCareerError('');
     setStepErrors((prev) => ({ ...prev, careers: '' }));
+    markProfileDirty('careers');
     setCareers((prev) => [
       ...prev,
       {
@@ -215,6 +372,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     }
     setSkillError('');
     setStepErrors((prev) => ({ ...prev, skills: '' }));
+    markProfileDirty('skills');
     setSkills((prev) => [...prev, val]);
     setSkillInput('');
   };
@@ -222,6 +380,19 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const handlePhotoUpload = (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
+      setPhotoError('Format foto profil harus JPG, PNG, WEBP, atau GIF.');
+      if (photoInputRef.current) photoInputRef.current.value = '';
+      return;
+    }
+    if (file.size > MAX_PHOTO_BYTES) {
+      setPhotoError('Ukuran foto profil maksimal 3 MB.');
+      if (photoInputRef.current) photoInputRef.current.value = '';
+      return;
+    }
+    setPhotoError('');
+    markProfileDirty('photo');
+    setProfilePhotoFile(file);
     const reader = new FileReader();
     reader.onload = () => {
       if (typeof reader.result === 'string') setProfilePhoto(reader.result);
@@ -259,15 +430,38 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     if (resumeInputRef.current) resumeInputRef.current.value = '';
   };
 
+  const goToStep = (nextStep) => {
+    shouldFocusHeadingRef.current = true;
+    setStepErrors({});
+    setProfileSaveError('');
+    setStep(nextStep);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   const validateStep = (targetStep) => {
     const errors = {};
 
+    // Step 0: Lengkapi Profil (Onboarding & Data Diri)
     if (targetStep === 0) {
       const phoneDigits = applicantPhone.replace(/\D/g, '');
       if (!applicantName.trim() || !applicantLocation.trim() || phoneDigits.length < 8) {
         errors.applicantInfo =
           'Lengkapi nama lengkap, lokasi, dan nomor telepon yang valid (minimal 8 digit).';
       }
+      if (!freshGrad && careers.length === 0) {
+        errors.careers =
+          'Centang "Saya baru masuk dunia kerja" atau simpan minimal 1 riwayat karir.';
+      }
+      if (educations.length === 0) {
+        errors.educations = 'Tambahkan minimal 1 riwayat pendidikan.';
+      }
+      if (skills.length === 0) {
+        errors.skills = 'Tambahkan minimal 1 keahlian.';
+      }
+    }
+
+    // Step 1: Pilih dokumen & AI Screening Consent
+    if (targetStep === 1) {
       if (!aiScreeningAgreed) {
         errors.aiConsent =
           'Centang persetujuan Pemberitahuan Proses Screening Awal (AI) terlebih dahulu.';
@@ -285,7 +479,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       }
     }
 
-    if (targetStep === 1) {
+    // Step 2: Jawab pertanyaan perusahaan
+    if (targetStep === 2) {
       if (!expectedSalary) {
         errors.expectedSalary = 'Pilih ekspektasi gaji bulanan yang kamu inginkan.';
       }
@@ -297,19 +492,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       }
     }
 
-    if (targetStep === 2) {
-      if (!freshGrad && careers.length === 0) {
-        errors.careers =
-          'Centang "Saya baru masuk dunia kerja" atau simpan minimal 1 riwayat karir.';
-      }
-      if (educations.length === 0) {
-        errors.educations = 'Tambahkan minimal 1 riwayat pendidikan.';
-      }
-      if (skills.length === 0) {
-        errors.skills = 'Tambahkan minimal 1 keahlian.';
-      }
-    }
-
+    // Step 3: Review dan kirim
     if (targetStep === 3 && !agreed) {
       errors.agreed = 'Centang pernyataan kebenaran data sebelum mengirim lamaran.';
     }
@@ -317,16 +500,66 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     return errors;
   };
 
-  const handleNextStep = (currentStep) => {
+  const handleNextStep = async (currentStep) => {
     const errors = validateStep(currentStep);
     if (Object.keys(errors).length > 0) {
       setStepErrors(errors);
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    setStepErrors({});
-    setStep(currentStep + 1);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+
+    if (currentStep === 0) {
+      setSavingProfile(true);
+      setProfileSaveError('');
+      const profilePayload = {
+        name: applicantName.trim(),
+        phone: applicantPhone.trim(),
+        location: applicantLocation.trim(),
+        isFreshGraduate: freshGrad,
+        careerHistory: careers,
+        education: educations,
+        certifications: certificates,
+        skills,
+        avatarFile: profilePhotoFile,
+      };
+      try {
+        const result = await profileApi.update(profilePayload);
+        const updatedUser = extractUser(result);
+        if (updatedUser) {
+          if (updatedUser.avatarUrl) {
+            setProfilePhoto(resolveUploadUrl(updatedUser.avatarUrl));
+            setProfilePhotoFile(null);
+          }
+          onProfileUpdated?.(updatedUser);
+        }
+      } catch (err) {
+        if (err?.status && err.status !== 401) {
+          setProfileSaveError(
+            err?.message || 'Gagal menyimpan profil ke server. Periksa kembali data kamu.'
+          );
+          setSavingProfile(false);
+          return;
+        }
+        // Error jaringan / mode lokal: sinkronkan state lokal dan lanjut ke tahap dokumen.
+        onProfileUpdated?.({
+          ...(user || {}),
+          name: profilePayload.name,
+          email: applicantEmail,
+          phone: profilePayload.phone,
+          location: profilePayload.location,
+          isFreshGraduate: profilePayload.isFreshGraduate,
+          careerHistory: profilePayload.careerHistory,
+          education: profilePayload.education,
+          certifications: profilePayload.certifications,
+          skills: profilePayload.skills,
+        });
+      } finally {
+        setSavingProfile(false);
+      }
+      setEditingBanner(false);
+    }
+
+    goToStep(currentStep + 1);
   };
 
   const handleSubmit = async () => {
@@ -335,7 +568,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       const errors = validateStep(s);
       if (Object.keys(errors).length > 0) {
         setStepErrors(errors);
-        if (s < 3) setStep(s);
+        if (s < 3) {
+          shouldFocusHeadingRef.current = true;
+          setStep(s);
+        }
         window.scrollTo({ top: 0, behavior: 'smooth' });
         return;
       }
@@ -486,136 +722,801 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
 
       <main className="relative z-10 max-w-[780px] mx-auto px-5 sm:px-8 pt-8">
         {/* 4-Step Progress Bar on dark theme */}
-        <div className="mb-8">
-          <div className="grid grid-cols-4 gap-2">
+        <nav aria-label="Tahapan lamaran" className="mb-8">
+          <ol className="grid grid-cols-4 gap-2">
             {STEPS.map((label, idx) => {
               const isDone = idx < step;
               const isCurrent = idx === step;
               return (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => {
-                    if (idx < step) {
-                      setStepErrors({});
-                      setStep(idx);
-                    }
-                  }}
-                  className={`flex flex-col items-center text-center ${idx <= step ? 'cursor-pointer' : 'cursor-default opacity-50'
+                <li key={label} className="list-none">
+                  <button
+                    type="button"
+                    aria-current={isCurrent ? 'step' : undefined}
+                    onClick={() => {
+                      if (idx < step) {
+                        goToStep(idx);
+                      }
+                    }}
+                    className={`w-full flex flex-col items-center text-center ${
+                      idx <= step ? 'cursor-pointer' : 'cursor-default opacity-50'
                     }`}
-                >
-                  <div className="w-full flex items-center justify-center relative mb-2">
-                    {idx > 0 && (
-                      <div
-                        className={`absolute right-1/2 left-[-50%] h-[2px] ${idx <= step ? 'bg-[#e87d24]' : 'bg-white/20'
-                          }`}
-                      />
-                    )}
-                    <div
-                      className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${isDone
-                        ? 'bg-[#6fb34c] border-[#6fb34c] text-white'
-                        : isCurrent
-                          ? 'bg-[#e87d24] border-[#ffbe78] text-white'
-                          : 'bg-[#14170f] border-white/25 text-white/55'
-                        }`}
-                    >
-                      {isDone ? <FiCheck size={14} /> : idx + 1}
-                    </div>
-                  </div>
-                  <span
-                    className={`text-[11px] sm:text-xs leading-tight ${isCurrent ? 'font-semibold text-white' : 'text-white/60'
-                      }`}
                   >
-                    {label}
-                  </span>
-                </button>
+                    <div className="w-full flex items-center justify-center relative mb-2">
+                      {idx > 0 && (
+                        <div
+                          className={`absolute right-1/2 left-[-50%] h-[2px] ${
+                            idx <= step ? 'bg-[#e87d24]' : 'bg-white/20'
+                          }`}
+                        />
+                      )}
+                      <div
+                        className={`relative z-10 w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold border-2 transition-colors ${
+                          isDone
+                            ? 'bg-[#6fb34c] border-[#6fb34c] text-white'
+                            : isCurrent
+                              ? 'bg-[#e87d24] border-[#ffbe78] text-white'
+                              : 'bg-[#14170f] border-white/25 text-white/55'
+                        }`}
+                      >
+                        {isDone ? <FiCheck size={14} /> : idx + 1}
+                      </div>
+                    </div>
+                    <span
+                      className={`text-[11px] sm:text-xs leading-tight ${
+                        isCurrent ? 'font-semibold text-white' : 'text-white/60'
+                      }`}
+                    >
+                      {label}
+                    </span>
+                  </button>
+                </li>
               );
             })}
-          </div>
-        </div>
+          </ol>
+        </nav>
 
-        {/* STEP 1: PILIH DOKUMEN */}
+        {/* STEP 1: LENGKAPI PROFIL (ONBOARDING & PROFIL PELAMAR) */}
         {step === 0 && (
-          <div className="space-y-6">
-            {/* Blue Applicant Banner synced with Registered Email */}
+          <div className="space-y-5">
+            {/* Onboarding / Kelengkapan Profil Banner */}
             <div
-              className={`relative rounded-2xl p-5 sm:p-6 bg-[#071f4a] text-white shadow-sm overflow-hidden ${
-                stepErrors.applicantInfo ? 'ring-2 ring-rose-400' : ''
+              className={`rounded-2xl border p-5 sm:p-6 shadow-sm space-y-4 ${
+                isProfileIncomplete
+                  ? 'bg-amber-50 border-amber-200 text-slate-900'
+                  : 'bg-emerald-50 border-emerald-200 text-slate-900'
               }`}
             >
-              <div className="absolute -bottom-10 -right-6 w-28 h-28 rounded-full border-[14px] border-[#e6007a] pointer-events-none" />
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div className="space-y-1">
+                  <span
+                    className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      isProfileIncomplete
+                        ? 'bg-amber-100 text-amber-800 border border-amber-300'
+                        : 'bg-emerald-100 text-emerald-800 border border-emerald-300'
+                    }`}
+                  >
+                    {isProfileIncomplete ? (
+                      <>
+                        <FiAlertCircle size={12} /> Onboarding Pelamar Baru
+                      </>
+                    ) : (
+                      <>
+                        <FiCheckCircle size={12} /> Profil Lengkap
+                      </>
+                    )}
+                  </span>
+                  <h2
+                    ref={stepHeadingRef}
+                    tabIndex={-1}
+                    className="text-lg font-bold text-slate-900 outline-none"
+                  >
+                    {isProfileIncomplete
+                      ? 'Lengkapi Profil Kamu Terlebih Dahulu'
+                      : 'Profil Kamu Sudah Lengkap'}
+                  </h2>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {isProfileIncomplete
+                      ? 'Data profil akun kamu belum lengkap. Lengkapi bagian wajib di bawah ini satu kali — profil akan tersimpan otomatis untuk lamaran ini dan lamaran berikutnya.'
+                      : 'Periksa kembali informasi profil di bawah ini atau perbarui jika ada perubahan sebelum memilih dokumen lamaran.'}
+                  </p>
+                </div>
+                {profileLoading && (
+                  <span className="text-[11px] font-medium text-slate-500">
+                    Menyinkronkan data akun…
+                  </span>
+                )}
+              </div>
 
-              <button
-                type="button"
-                onClick={() => setEditingBanner((e) => !e)}
-                title="Edit info pelamar"
-                className="absolute top-4 right-4 w-8 h-8 rounded-full bg-white/15 hover:bg-white/25 flex items-center justify-center text-white cursor-pointer"
-              >
-                <FiEdit2 size={14} />
-              </button>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-[11px] font-semibold text-slate-700">
+                  <span>Kelengkapan Data Wajib</span>
+                  <span>
+                    {completedChecklistCount}/{onboardingChecklist.length} bagian ({profileProgressPercent}%)
+                  </span>
+                </div>
+                <div
+                  role="progressbar"
+                  aria-label="Kelengkapan profil wajib"
+                  aria-valuenow={profileProgressPercent}
+                  aria-valuemin={0}
+                  aria-valuemax={100}
+                  className="w-full h-2 rounded-full bg-white/80 border border-slate-200 overflow-hidden"
+                >
+                  <div
+                    className={`h-full transition-all duration-300 ${
+                      isProfileIncomplete ? 'bg-[#e87d24]' : 'bg-[#6fb34c]'
+                    }`}
+                    style={{ width: `${profileProgressPercent}%` }}
+                  />
+                </div>
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {onboardingChecklist.map((item) => (
+                    <span
+                      key={item.key}
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-medium border ${
+                        item.complete
+                          ? 'bg-white text-emerald-800 border-emerald-200'
+                          : 'bg-white text-amber-800 border-amber-200'
+                      }`}
+                    >
+                      {item.complete ? (
+                        <FiCheckCircle size={12} className="text-emerald-600 shrink-0" />
+                      ) : (
+                        <FiAlertCircle size={12} className="text-amber-600 shrink-0" />
+                      )}
+                      {item.label}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
 
-              <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-                <div className="w-16 h-16 rounded-xl bg-[#f5d5b8] text-[#1c1a17] font-bold text-2xl flex items-center justify-center shrink-0">
-                  {(applicantName.trim() || 'P').charAt(0).toUpperCase()}
+            {/* Data Diri & Kontak Pelamar */}
+            <div
+              className={`relative rounded-xl p-5 sm:p-6 bg-white border text-slate-900 shadow-sm ${
+                stepErrors.applicantInfo ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+              }`}
+            >
+              {isContactComplete && (
+                <button
+                  type="button"
+                  onClick={() => setEditingBanner((e) => !e)}
+                  title={editingBanner ? 'Tutup edit kontak' : 'Edit info pelamar'}
+                  aria-label={editingBanner ? 'Tutup edit kontak' : 'Edit info pelamar'}
+                  className="absolute top-4 right-4 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 inline-flex items-center gap-1.5 text-[11px] font-medium text-slate-700 cursor-pointer"
+                >
+                  <FiEdit2 size={12} />
+                  {editingBanner ? 'Selesai' : 'Ubah'}
+                </button>
+              )}
+
+              <div className="flex flex-col sm:flex-row sm:items-start gap-4">
+                <div className="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-bold text-2xl flex items-center justify-center shrink-0 overflow-hidden">
+                  {profilePhoto ? (
+                    <img src={profilePhoto} alt="Foto profil" className="w-full h-full object-cover" />
+                  ) : (
+                    (applicantName.trim() || 'P').charAt(0).toUpperCase()
+                  )}
                 </div>
 
-                {editingBanner ? (
-                  <div className="flex-1 grid grid-cols-1 sm:grid-cols-2 gap-2.5 pr-8">
-                    <input
-                      type="text"
-                      value={applicantName}
-                      onChange={(e) => {
-                        setApplicantName(e.target.value);
-                        setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
-                      }}
-                      placeholder="Nama lengkap *"
-                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white placeholder:text-white/50"
-                    />
-                    <input
-                      type="text"
-                      value={applicantLocation}
-                      onChange={(e) => {
-                        setApplicantLocation(e.target.value);
-                        setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
-                      }}
-                      placeholder="Kota / lokasi *"
-                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white placeholder:text-white/50"
-                    />
-                    <input
-                      type="text"
-                      value={applicantPhone}
-                      onChange={(e) => {
-                        setApplicantPhone(e.target.value);
-                        setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
-                      }}
-                      placeholder="Nomor telepon *"
-                      className="px-3 py-1.5 rounded-lg bg-white/10 border border-white/25 text-xs text-white placeholder:text-white/50"
-                    />
-                    <div className="px-3 py-1.5 rounded-lg bg-white/5 border border-white/15 text-xs text-blue-200 flex items-center">
-                      {applicantEmail}
+                {showContactInputs ? (
+                  <div className="flex-1 space-y-3 pr-0 sm:pr-16">
+                    <div>
+                      <h3 className="text-base font-bold text-slate-900">
+                        Data Diri &amp; Kontak <span className="text-red-600">*</span>
+                      </h3>
+                      <p className="text-xs text-slate-500">
+                        {isContactComplete
+                          ? 'Perbarui nama, domisili, atau nomor telepon aktif kamu.'
+                          : 'Lengkapi data kontak agar HRD dapat menghubungi kamu.'}
+                      </p>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div className="space-y-1">
+                        <label
+                          htmlFor={`${fieldIdPrefix}-name`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
+                          Nama lengkap <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          id={`${fieldIdPrefix}-name`}
+                          type="text"
+                          autoComplete="name"
+                          enterKeyHint="next"
+                          aria-invalid={Boolean(stepErrors.applicantInfo && !applicantName.trim())}
+                          value={applicantName}
+                          onChange={(e) => {
+                            markProfileDirty('name');
+                            setApplicantName(e.target.value);
+                            setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
+                          }}
+                          placeholder="Contoh: Budi Santoso"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor={`${fieldIdPrefix}-location`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
+                          Kota / domisili <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          id={`${fieldIdPrefix}-location`}
+                          type="text"
+                          autoComplete="address-level2"
+                          enterKeyHint="next"
+                          aria-invalid={Boolean(stepErrors.applicantInfo && !applicantLocation.trim())}
+                          value={applicantLocation}
+                          onChange={(e) => {
+                            markProfileDirty('location');
+                            setApplicantLocation(e.target.value);
+                            setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
+                          }}
+                          placeholder="Contoh: Semarang, Jawa Tengah"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <label
+                          htmlFor={`${fieldIdPrefix}-phone`}
+                          className="block text-[11px] font-medium text-slate-700"
+                        >
+                          Nomor telepon / WhatsApp <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          id={`${fieldIdPrefix}-phone`}
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          enterKeyHint="next"
+                          aria-invalid={Boolean(stepErrors.applicantInfo && applicantPhoneDigits.length < 8)}
+                          value={applicantPhone}
+                          onChange={(e) => {
+                            markProfileDirty('phone');
+                            setApplicantPhone(e.target.value);
+                            setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
+                          }}
+                          placeholder="Contoh: 081234567890"
+                          className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                        />
+                      </div>
+
+                      <div className="space-y-1">
+                        <span className="block text-[11px] font-medium text-slate-700">
+                          Email akun
+                        </span>
+                        <div className="px-3.5 py-2 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center gap-1.5 truncate">
+                          <FiMail size={12} className="shrink-0 text-slate-500" />
+                          <span className="truncate">{applicantEmail || 'Terhubung dengan akun'}</span>
+                        </div>
+                      </div>
                     </div>
                   </div>
                 ) : (
-                  <div className="space-y-1">
-                    <h2 className="text-lg font-bold text-white">{applicantName || 'Belum diisi'}</h2>
-                    <p className="text-xs text-blue-100/85 flex items-center gap-1.5">
-                      <FiMapPin size={12} /> {applicantLocation || 'Belum diisi'}
+                  <div className="space-y-1 pr-16">
+                    <h3 className="text-base font-bold text-slate-900">{applicantName}</h3>
+                    <p className="text-xs text-slate-600 flex items-center gap-1.5">
+                      <FiMapPin size={12} className="text-slate-400" /> {applicantLocation}
                     </p>
-                    <p className="text-xs text-blue-100/85 flex items-center gap-1.5">
-                      <FiPhone size={12} /> {applicantPhone || 'Belum diisi'}
+                    <p className="text-xs text-slate-600 flex items-center gap-1.5">
+                      <FiPhone size={12} className="text-slate-400" /> {applicantPhone}
                     </p>
-                    <p className="text-xs text-white font-medium flex items-center gap-1.5">
-                      <FiMail size={12} /> {applicantEmail}
+                    <p className="text-xs text-slate-800 font-medium flex items-center gap-1.5">
+                      <FiMail size={12} className="text-slate-500" /> {applicantEmail || 'Terhubung dengan akun'}
                     </p>
                   </div>
                 )}
               </div>
 
               {stepErrors.applicantInfo && (
-                <p role="alert" className="mt-3 text-xs text-rose-200 bg-rose-500/25 border border-rose-300/40 rounded-lg px-3 py-1.5">
+                <p role="alert" className="mt-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-1.5">
                   {stepErrors.applicantInfo}
                 </p>
               )}
+            </div>
+
+            {/* Pasang Foto Profil */}
+            <div className="rounded-xl bg-white border border-slate-200 p-6 text-center shadow-sm">
+              <div className="w-16 h-16 rounded-xl mx-auto mb-3 overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
+                {profilePhoto ? (
+                  <img src={profilePhoto} alt="Profil" className="w-full h-full object-cover" />
+                ) : (
+                  <FiCamera size={22} className="text-slate-400" />
+                )}
+              </div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Yuk pasang foto terbaikmu! <span className="text-slate-400 font-normal">(Opsional)</span>
+              </h3>
+              <p className="text-xs text-slate-500 mt-1 mb-4">
+                Dengan foto profil yang jelas (JPG/PNG/WEBP, maks. 3 MB), perusahaan akan lebih mudah mengenalimu.
+              </p>
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white transition-colors cursor-pointer"
+              >
+                <FiUpload size={13} /> {profilePhoto ? 'Ganti foto profil' : 'Pasang foto profil'}
+              </button>
+              <input
+                ref={photoInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp,image/gif"
+                onChange={handlePhotoUpload}
+                className="hidden"
+              />
+              {photoError && (
+                <p role="alert" className="mt-2.5 text-xs font-medium text-rose-600">
+                  {photoError}
+                </p>
+              )}
+            </div>
+
+            {/* Riwayat Karir */}
+            <div
+              className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-4 ${
+                stepErrors.careers ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+              }`}
+            >
+              <div>
+                <h3 className="text-base font-bold text-slate-900">
+                  Riwayat karir <span className="text-red-600">*</span>
+                </h3>
+                <p className="text-xs text-slate-500">Beri tahu perusahaan tentang pengalaman kamu</p>
+              </div>
+
+              <label className="inline-flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={freshGrad}
+                  onChange={(e) => {
+                    markProfileDirty('freshGrad');
+                    setFreshGrad(e.target.checked);
+                    if (e.target.checked) {
+                      setCareerError('');
+                      setStepErrors((prev) => ({ ...prev, careers: '' }));
+                    }
+                  }}
+                  className="accent-[#0b2a6f] w-4 h-4"
+                />
+                Saya baru masuk dunia kerja (Fresh Graduate)
+              </label>
+
+              {!freshGrad && (
+                <div className="space-y-3 pt-1">
+                  {careers.map((c, idx) => (
+                    <div
+                      key={`${c.position}-${c.company}-${idx}`}
+                      className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs flex items-start justify-between gap-3"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900">{c.position} — {c.company}</p>
+                        <p className="text-slate-500">{c.period}</p>
+                        {c.desc && <p className="text-slate-600 mt-1">{c.desc}</p>}
+                      </div>
+                      <button
+                        type="button"
+                        aria-label={`Hapus riwayat ${c.position}`}
+                        onClick={() => {
+                          markProfileDirty('careers');
+                          setCareers((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
+                      >
+                        <FiTrash2 size={13} />
+                      </button>
+                    </div>
+                  ))}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label htmlFor={`${fieldIdPrefix}-career-pos`} className="block text-[11px] font-medium text-slate-700">
+                        Posisi pekerjaan
+                      </label>
+                      <input
+                        id={`${fieldIdPrefix}-career-pos`}
+                        type="text"
+                        value={careerPos}
+                        onChange={(e) => setCareerPos(e.target.value)}
+                        placeholder="Contoh: Barista / Kasir"
+                        className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label htmlFor={`${fieldIdPrefix}-career-company`} className="block text-[11px] font-medium text-slate-700">
+                        Nama perusahaan
+                      </label>
+                      <input
+                        id={`${fieldIdPrefix}-career-company`}
+                        type="text"
+                        value={careerCompany}
+                        onChange={(e) => setCareerCompany(e.target.value)}
+                        placeholder="Contoh: PT Kopi Nusantara"
+                        className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                    <select
+                      aria-label="Bulan mulai bekerja"
+                      value={careerStartMonth}
+                      onChange={(e) => setCareerStartMonth(e.target.value)}
+                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800"
+                    >
+                      <option>Bulan</option>
+                      {MONTHS.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                    <select
+                      aria-label="Tahun mulai bekerja"
+                      value={careerStartYear}
+                      onChange={(e) => setCareerStartYear(e.target.value)}
+                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800"
+                    >
+                      <option>Tahun</option>
+                      {YEARS.map((y) => <option key={y}>{y}</option>)}
+                    </select>
+                    <select
+                      aria-label="Bulan selesai bekerja"
+                      value={careerEndMonth}
+                      disabled={stillWorking}
+                      onChange={(e) => setCareerEndMonth(e.target.value)}
+                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800 disabled:opacity-40"
+                    >
+                      <option>Bulan</option>
+                      {MONTHS.map((m) => <option key={m}>{m}</option>)}
+                    </select>
+                    <select
+                      aria-label="Tahun selesai bekerja"
+                      value={careerEndYear}
+                      disabled={stillWorking}
+                      onChange={(e) => setCareerEndYear(e.target.value)}
+                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800 disabled:opacity-40"
+                    >
+                      <option>Tahun</option>
+                      {YEARS.map((y) => <option key={y}>{y}</option>)}
+                    </select>
+                  </div>
+
+                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={stillWorking}
+                      onChange={(e) => setStillWorking(e.target.checked)}
+                      className="accent-[#0b2a6f]"
+                    />
+                    Masih dalam jabatan ini
+                  </label>
+
+                  <textarea
+                    rows={2}
+                    value={careerDesc}
+                    onChange={(e) => setCareerDesc(e.target.value)}
+                    placeholder="Deskripsi tanggung jawab, keahlian, dan pencapaian kamu..."
+                    className="w-full p-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                  />
+
+                  {careerError && (
+                    <p role="alert" className="text-xs font-medium text-rose-600">
+                      {careerError}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    onClick={handleSaveCareer}
+                    className="px-4 py-1.5 rounded-lg bg-[#0b2a6f] hover:bg-[#082054] text-xs font-semibold text-white transition-colors cursor-pointer"
+                  >
+                    Simpan riwayat karir
+                  </button>
+                </div>
+              )}
+
+              {stepErrors.careers && (
+                <p role="alert" className="text-xs font-medium text-rose-600">
+                  {stepErrors.careers}
+                </p>
+              )}
+            </div>
+
+            {/* Pendidikan, Lisensi & Keahlian */}
+            <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  Pendidikan <span className="text-red-600">*</span>
+                </h3>
+                {educations.map((ed, i) => (
+                  <div key={`${ed}-${i}`} className="flex items-center justify-between gap-2 text-xs text-slate-700 mt-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                    <span>• {ed}</span>
+                    <button
+                      type="button"
+                      aria-label={`Hapus pendidikan ${ed}`}
+                      onClick={() => {
+                        markProfileDirty('educations');
+                        setEducations((p) => p.filter((_, idx) => idx !== i));
+                      }}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                    >
+                      <FiX size={13} />
+                    </button>
+                  </div>
+                ))}
+                {showEduForm ? (
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={eduInput}
+                        onChange={(e) => {
+                          setEduInput(e.target.value);
+                          if (e.target.value.trim()) setEduError('');
+                        }}
+                        placeholder="Contoh: S1 Teknik Informatika - UDINUS (2025)"
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!eduInput.trim()) {
+                            setEduError('Nama pendidikan / institusi wajib diisi.');
+                            return;
+                          }
+                          setEduError('');
+                          setStepErrors((prev) => ({ ...prev, educations: '' }));
+                          markProfileDirty('educations');
+                          setEducations((p) => [...p, eduInput.trim()]);
+                          setEduInput('');
+                          setShowEduForm(false);
+                        }}
+                        className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                    {eduError && (
+                      <p role="alert" className="text-xs font-medium text-rose-600">
+                        {eduError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEduError('');
+                      setShowEduForm(true);
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
+                  >
+                    <FiPlus size={13} /> Tambah pendidikan
+                  </button>
+                )}
+                {stepErrors.educations && (
+                  <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
+                    {stepErrors.educations}
+                  </p>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-slate-200">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Lisensi &amp; sertifikasi <span className="text-slate-400 font-normal">(Opsional)</span>
+                </h3>
+                {certificates.map((cert, i) => (
+                  <div key={`${cert}-${i}`} className="flex items-center justify-between gap-2 text-xs text-slate-700 mt-1.5 bg-slate-50 px-3 py-1.5 rounded-lg border border-slate-200">
+                    <span>• {cert}</span>
+                    <button
+                      type="button"
+                      aria-label={`Hapus sertifikasi ${cert}`}
+                      onClick={() => {
+                        markProfileDirty('certificates');
+                        setCertificates((p) => p.filter((_, idx) => idx !== i));
+                      }}
+                      className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
+                    >
+                      <FiX size={13} />
+                    </button>
+                  </div>
+                ))}
+                {showCertForm ? (
+                  <div className="mt-2 space-y-1.5">
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        value={certInput}
+                        onChange={(e) => {
+                          setCertInput(e.target.value);
+                          if (e.target.value.trim()) setCertError('');
+                        }}
+                        placeholder="Contoh: Sertifikat Barista / Food Safety"
+                        className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (!certInput.trim()) {
+                            setCertError('Nama lisensi atau sertifikasi wajib diisi.');
+                            return;
+                          }
+                          setCertError('');
+                          markProfileDirty('certificates');
+                          setCertificates((p) => [...p, certInput.trim()]);
+                          setCertInput('');
+                          setShowCertForm(false);
+                        }}
+                        className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
+                      >
+                        Simpan
+                      </button>
+                    </div>
+                    {certError && (
+                      <p role="alert" className="text-xs font-medium text-rose-600">
+                        {certError}
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCertError('');
+                      setShowCertForm(true);
+                    }}
+                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
+                  >
+                    <FiPlus size={13} /> Tambah lisensi atau sertifikasi
+                  </button>
+                )}
+              </div>
+
+              <div className="pt-4 border-t border-slate-200">
+                <h3 className="text-sm font-bold text-slate-900">
+                  Keahlian <span className="text-red-600">*</span>
+                </h3>
+                <div className="mt-2 mb-3 flex items-center gap-2 text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2">
+                  <FiInfo size={14} className="text-blue-700 shrink-0" />
+                  Tambahkan keahlian relevan yang kamu kuasai (disarankan 3–5 keahlian atau lebih).
+                </div>
+
+                {skills.length > 0 && (
+                  <div className="flex flex-wrap gap-2 mb-3">
+                    {skills.map((s) => (
+                      <span
+                        key={s}
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-slate-100 border border-slate-200 text-slate-800"
+                      >
+                        {s}
+                        <button
+                          type="button"
+                          aria-label={`Hapus keahlian ${s}`}
+                          onClick={() => {
+                            markProfileDirty('skills');
+                            setSkills((prev) => prev.filter((item) => item !== s));
+                          }}
+                          className="text-slate-400 hover:text-slate-700 cursor-pointer"
+                        >
+                          <FiX size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    value={skillInput}
+                    onChange={(e) => {
+                      setSkillInput(e.target.value);
+                      if (e.target.value.trim()) setSkillError('');
+                    }}
+                    onKeyDown={(e) => {
+                      if (!e.nativeEvent.isComposing && e.key === 'Enter') {
+                        e.preventDefault();
+                        handleAddSkill();
+                      }
+                    }}
+                    placeholder="Tambahkan keahlian (misal: Barista, Kasir, QC)..."
+                    className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
+                  />
+                  <button
+                    type="button"
+                    onClick={handleAddSkill}
+                    className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
+                  >
+                    <FiPlus size={13} /> Tambah keahlian
+                  </button>
+                </div>
+                {skillError && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                    {skillError}
+                  </p>
+                )}
+                {stepErrors.skills && (
+                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
+                    {stepErrors.skills}
+                  </p>
+                )}
+              </div>
+            </div>
+
+            {profileSaveError && (
+              <p
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700"
+              >
+                {profileSaveError}
+              </p>
+            )}
+
+            {Object.values(stepErrors).some(Boolean) && (
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1"
+              >
+                <p className="font-semibold text-rose-800">
+                  Lengkapi profil wajib berikut sebelum lanjut ke tahap berikutnya:
+                </p>
+                <ul className="list-disc list-inside space-y-0.5">
+                  {Object.values(stepErrors)
+                    .filter(Boolean)
+                    .map((msg) => (
+                      <li key={msg}>{msg}</li>
+                    ))}
+                </ul>
+              </div>
+            )}
+
+            <div className="flex justify-end">
+              <button
+                type="button"
+                disabled={savingProfile}
+                onClick={() => handleNextStep(0)}
+                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+              >
+                {savingProfile ? 'Menyimpan Profil…' : 'Simpan & Lanjut'} <FiArrowRight size={15} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* STEP 2: PILIH DOKUMEN */}
+        {step === 1 && (
+          <div className="space-y-6">
+            {/* Ringkasan Pelamar dari Tahap Lengkapi Profil */}
+            <div className="rounded-xl p-4 sm:p-5 bg-white border border-slate-200 text-slate-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="flex items-center gap-3.5">
+                <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-bold text-lg flex items-center justify-center shrink-0 overflow-hidden">
+                  {profilePhoto ? (
+                    <img src={profilePhoto} alt="Foto profil" className="w-full h-full object-cover" />
+                  ) : (
+                    (applicantName.trim() || 'P').charAt(0).toUpperCase()
+                  )}
+                </div>
+                <div className="space-y-0.5">
+                  <h2
+                    ref={stepHeadingRef}
+                    tabIndex={-1}
+                    className="text-base font-bold text-slate-900 outline-none"
+                  >
+                    Pilih Dokumen Lamaran
+                  </h2>
+                  <p className="text-xs text-slate-600">
+                    {applicantName} · {applicantLocation} · {applicantPhone}
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => goToStep(0)}
+                className="self-start sm:self-center px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 border border-slate-200 text-xs font-medium text-slate-700 cursor-pointer shrink-0"
+              >
+                Ubah Profil
+              </button>
             </div>
 
             {/* AI Screening Announcement (before document upload) */}
@@ -837,36 +1738,54 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
               </div>
             )}
 
-            <div className="flex flex-col items-end gap-2">
-              {resumeBlocksNext && (
-                <p role="alert" className="text-xs font-medium text-rose-600 text-right">
-                  Unggah berkas Resumé (PDF) terlebih dahulu.
-                </p>
+            <div className="space-y-2">
+              {(resumeBlocksNext || coverBlocksNext) && (
+                <div className="flex flex-col items-end gap-1">
+                  {resumeBlocksNext && (
+                    <p role="alert" className="text-xs font-medium text-rose-600 text-right">
+                      Unggah berkas Resumé (PDF) terlebih dahulu.
+                    </p>
+                  )}
+                  {coverBlocksNext && (
+                    <p role="alert" className="text-xs font-medium text-rose-600 text-right">
+                      {isCoverTextTooShort
+                        ? `Surat Lamaran / Cover Letter minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
+                        : `Surat Lamaran / Cover Letter maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
+                    </p>
+                  )}
+                </div>
               )}
-              {coverBlocksNext && (
-                <p role="alert" className="text-xs font-medium text-rose-600 text-right">
-                  {isCoverTextTooShort
-                    ? `Surat Lamaran / Cover Letter minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
-                    : `Surat Lamaran / Cover Letter maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
-                </p>
-              )}
-              <button
-                type="button"
-                disabled={coverBlocksNext || resumeBlocksNext}
-                onClick={() => handleNextStep(0)}
-                className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-              >
-                Lanjut <FiArrowRight size={15} />
-              </button>
+
+              <div className="flex items-center justify-between">
+                <button
+                  type="button"
+                  onClick={() => goToStep(0)}
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 transition-colors cursor-pointer"
+                >
+                  <FiArrowLeft size={14} /> Kembali
+                </button>
+                <button
+                  type="button"
+                  disabled={coverBlocksNext || resumeBlocksNext}
+                  onClick={() => handleNextStep(1)}
+                  className="inline-flex items-center gap-2 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  Lanjut <FiArrowRight size={15} />
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* STEP 2: JAWAB PERTANYAAN PERUSAHAAN MOI BRAND */}
-        {step === 1 && (
+        {/* STEP 3: JAWAB PERTANYAAN PERUSAHAAN MOI BRAND */}
+        {step === 2 && (
           <div className="rounded-xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm space-y-5">
             <div>
-              <h2 className="text-lg font-bold text-slate-900">
+              <h2
+                ref={stepHeadingRef}
+                tabIndex={-1}
+                className="text-lg font-bold text-slate-900 outline-none"
+              >
                 Pertanyaan dari {job.company} ({job.name})
               </h2>
               <p className="text-xs text-slate-500 mt-0.5">
@@ -875,10 +1794,15 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             </div>
 
             <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2">
+              <label
+                htmlFor={`${fieldIdPrefix}-salary`}
+                className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2"
+              >
                 Berapa gaji bulanan yang kamu inginkan? <span className="text-red-600">*</span>
               </label>
               <select
+                id={`${fieldIdPrefix}-salary`}
+                aria-invalid={Boolean(stepErrors.expectedSalary)}
                 value={expectedSalary}
                 onChange={(e) => {
                   setExpectedSalary(e.target.value);
@@ -903,10 +1827,15 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             </div>
 
             <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2">
+              <label
+                htmlFor={`${fieldIdPrefix}-qualification`}
+                className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2"
+              >
                 Kualifikasi mana yang kamu miliki? <span className="text-red-600">*</span>
               </label>
               <select
+                id={`${fieldIdPrefix}-qualification`}
+                aria-invalid={Boolean(stepErrors.qualification)}
                 value={qualification}
                 onChange={(e) => {
                   setQualification(e.target.value);
@@ -931,10 +1860,10 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             </div>
 
             <div>
-              <label className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2.5">
+              <p className="block text-xs sm:text-sm font-semibold text-slate-800 mb-2.5">
                 Apakah kamu bersedia bepergian atau bekerja shift untuk pekerjaan ini saat dibutuhkan?{' '}
                 <span className="text-red-600">*</span>
-              </label>
+              </p>
               <div className="space-y-2">
                 {[
                   'Ya, bersedia di semua outlet MOI Fresh',
@@ -962,413 +1891,15 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             <div className="pt-3 flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => {
-                  setStepErrors({});
-                  setStep(0);
-                }}
+                onClick={() => goToStep(1)}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 transition-colors cursor-pointer"
               >
                 <FiArrowLeft size={14} /> Kembali
               </button>
               <button
                 type="button"
-                onClick={() => handleNextStep(1)}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
-              >
-                Lanjut <FiArrowRight size={15} />
-              </button>
-            </div>
-          </div>
-        )}
-
-        {/* STEP 3: PERBARUI PROFIL */}
-        {step === 2 && (
-          <div className="space-y-5">
-            <div className="flex items-center gap-2 text-xs text-slate-700 bg-blue-50 border border-blue-200 rounded-xl px-4 py-3">
-              <FiInfo size={15} className="text-blue-700 shrink-0" />
-              Profil kamu adalah bagian dari lamaran. Pastikan profil sudah diperbarui.
-            </div>
-
-            {/* Pasang Foto Profil */}
-            <div className="rounded-xl bg-white border border-slate-200 p-6 text-center shadow-sm">
-              <div className="w-16 h-16 rounded-xl mx-auto mb-3 overflow-hidden bg-slate-100 border border-slate-200 flex items-center justify-center">
-                {profilePhoto ? (
-                  <img src={profilePhoto} alt="Profil" className="w-full h-full object-cover" />
-                ) : (
-                  <FiCamera size={22} className="text-slate-400" />
-                )}
-              </div>
-              <h3 className="text-sm font-bold text-slate-900">Yuk pasang foto terbaikmu!</h3>
-              <p className="text-xs text-slate-500 mt-1 mb-4">
-                Dengan foto profil yang jelas, perusahaan akan lebih mudah mengenalimu.
-              </p>
-              <button
-                type="button"
-                onClick={() => photoInputRef.current?.click()}
-                className="inline-flex items-center gap-2 px-5 py-2 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white transition-colors cursor-pointer"
-              >
-                <FiUpload size={13} /> Pasang foto profil
-              </button>
-              <input
-                ref={photoInputRef}
-                type="file"
-                accept="image/*"
-                onChange={handlePhotoUpload}
-                className="hidden"
-              />
-            </div>
-
-            {/* Riwayat Karir */}
-            <div
-              className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-4 ${
-                stepErrors.careers ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
-              }`}
-            >
-              <div>
-                <h3 className="text-base font-bold text-slate-900">
-                  Riwayat karir <span className="text-red-600">*</span>
-                </h3>
-                <p className="text-xs text-slate-500">Beri tahu perusahaan tentang pengalaman kamu</p>
-              </div>
-
-              <label className="inline-flex items-center gap-2.5 text-xs text-slate-700 cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={freshGrad}
-                  onChange={(e) => {
-                    setFreshGrad(e.target.checked);
-                    if (e.target.checked) {
-                      setCareerError('');
-                      setStepErrors((prev) => ({ ...prev, careers: '' }));
-                    }
-                  }}
-                  className="accent-[#0b2a6f] w-4 h-4"
-                />
-                Saya baru masuk dunia kerja
-              </label>
-
-              {!freshGrad && (
-                <div className="space-y-3 pt-1">
-                  {careers.map((c, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs">
-                      <p className="font-semibold text-slate-900">{c.position} — {c.company}</p>
-                      <p className="text-slate-500">{c.period}</p>
-                    </div>
-                  ))}
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <input
-                      type="text"
-                      value={careerPos}
-                      onChange={(e) => setCareerPos(e.target.value)}
-                      placeholder="Posisi pekerjaan"
-                      className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
-                    />
-                    <input
-                      type="text"
-                      value={careerCompany}
-                      onChange={(e) => setCareerCompany(e.target.value)}
-                      placeholder="Nama perusahaan"
-                      className="px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                    <select
-                      value={careerStartMonth}
-                      onChange={(e) => setCareerStartMonth(e.target.value)}
-                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800"
-                    >
-                      <option>Bulan</option>
-                      {MONTHS.map((m) => <option key={m}>{m}</option>)}
-                    </select>
-                    <select
-                      value={careerStartYear}
-                      onChange={(e) => setCareerStartYear(e.target.value)}
-                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800"
-                    >
-                      <option>Tahun</option>
-                      {YEARS.map((y) => <option key={y}>{y}</option>)}
-                    </select>
-                    <select
-                      value={careerEndMonth}
-                      disabled={stillWorking}
-                      onChange={(e) => setCareerEndMonth(e.target.value)}
-                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800 disabled:opacity-40"
-                    >
-                      <option>Bulan</option>
-                      {MONTHS.map((m) => <option key={m}>{m}</option>)}
-                    </select>
-                    <select
-                      value={careerEndYear}
-                      disabled={stillWorking}
-                      onChange={(e) => setCareerEndYear(e.target.value)}
-                      className="px-2.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-800 disabled:opacity-40"
-                    >
-                      <option>Tahun</option>
-                      {YEARS.map((y) => <option key={y}>{y}</option>)}
-                    </select>
-                  </div>
-
-                  <label className="inline-flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={stillWorking}
-                      onChange={(e) => setStillWorking(e.target.checked)}
-                      className="accent-[#0b2a6f]"
-                    />
-                    Masih dalam jabatan ini
-                  </label>
-
-                  <textarea
-                    rows={2}
-                    value={careerDesc}
-                    onChange={(e) => setCareerDesc(e.target.value)}
-                    placeholder="Deskripsi tanggung jawab, keahlian, dan pencapaian kamu..."
-                    className="w-full p-3 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
-                  />
-
-                  {careerError && (
-                    <p role="alert" className="text-xs font-medium text-rose-600">
-                      {careerError}
-                    </p>
-                  )}
-
-                  <button
-                    type="button"
-                    onClick={handleSaveCareer}
-                    className="px-4 py-1.5 rounded-lg bg-[#0b2a6f] hover:bg-[#082054] text-xs font-semibold text-white transition-colors cursor-pointer"
-                  >
-                    Simpan
-                  </button>
-                </div>
-              )}
-
-              {stepErrors.careers && (
-                <p role="alert" className="text-xs font-medium text-rose-600">
-                  {stepErrors.careers}
-                </p>
-              )}
-            </div>
-
-            {/* Pendidikan, Lisensi & Keahlian */}
-            <div className="rounded-xl bg-white border border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
-              <div>
-                <h3 className="text-sm font-bold text-slate-900">
-                  Pendidikan <span className="text-red-600">*</span>
-                </h3>
-                {educations.map((ed, i) => (
-                  <p key={i} className="text-xs text-slate-700 mt-1">• {ed}</p>
-                ))}
-                {showEduForm ? (
-                  <div className="mt-2 space-y-1.5">
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={eduInput}
-                        onChange={(e) => {
-                          setEduInput(e.target.value);
-                          if (e.target.value.trim()) setEduError('');
-                        }}
-                        placeholder="Contoh: S1 Teknik Informatika - UDINUS (2025)"
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!eduInput.trim()) {
-                            setEduError('Nama pendidikan / institusi wajib diisi.');
-                            return;
-                          }
-                          setEduError('');
-                          setStepErrors((prev) => ({ ...prev, educations: '' }));
-                          setEducations((p) => [...p, eduInput.trim()]);
-                          setEduInput('');
-                          setShowEduForm(false);
-                        }}
-                        className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
-                      >
-                        Simpan
-                      </button>
-                    </div>
-                    {eduError && (
-                      <p role="alert" className="text-xs font-medium text-rose-600">
-                        {eduError}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEduError('');
-                      setShowEduForm(true);
-                    }}
-                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
-                  >
-                    <FiPlus size={13} /> Tambah pendidikan
-                  </button>
-                )}
-                {stepErrors.educations && (
-                  <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
-                    {stepErrors.educations}
-                  </p>
-                )}
-              </div>
-
-              <div className="pt-4 border-t border-slate-200">
-                <h3 className="text-sm font-bold text-slate-900">Lisensi &amp; sertifikasi</h3>
-                {certificates.map((cert, i) => (
-                  <p key={i} className="text-xs text-slate-700 mt-1">• {cert}</p>
-                ))}
-                {showCertForm ? (
-                  <div className="mt-2 space-y-1.5">
-                    <div className="flex gap-2">
-                      <input
-                        type="text"
-                        value={certInput}
-                        onChange={(e) => {
-                          setCertInput(e.target.value);
-                          if (e.target.value.trim()) setCertError('');
-                        }}
-                        placeholder="Contoh: Sertifikat Barista / Food Safety"
-                        className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (!certInput.trim()) {
-                            setCertError('Nama lisensi atau sertifikasi wajib diisi.');
-                            return;
-                          }
-                          setCertError('');
-                          setCertificates((p) => [...p, certInput.trim()]);
-                          setCertInput('');
-                          setShowCertForm(false);
-                        }}
-                        className="px-4 py-1.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs font-semibold text-white cursor-pointer"
-                      >
-                        Simpan
-                      </button>
-                    </div>
-                    {certError && (
-                      <p role="alert" className="text-xs font-medium text-rose-600">
-                        {certError}
-                      </p>
-                    )}
-                  </div>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCertError('');
-                      setShowCertForm(true);
-                    }}
-                    className="mt-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
-                  >
-                    <FiPlus size={13} /> Tambah lisensi atau sertifikasi
-                  </button>
-                )}
-              </div>
-
-              <div className="pt-4 border-t border-slate-200">
-                <h3 className="text-sm font-bold text-slate-900">
-                  Keahlian <span className="text-red-600">*</span>
-                </h3>
-                <div className="mt-2 mb-3 flex items-center gap-2 text-xs text-blue-900 bg-blue-50 border border-blue-200 rounded-lg px-3.5 py-2">
-                  <FiInfo size={14} className="text-blue-700 shrink-0" />
-                  Sangat disarankan menambahkan 5 keahlian atau lebih
-                </div>
-
-                <div className="flex flex-wrap gap-2 mb-3">
-                  {skills.map((s) => (
-                    <span
-                      key={s}
-                      className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs bg-slate-100 border border-slate-200 text-slate-800"
-                    >
-                      {s}
-                      <button
-                        type="button"
-                        onClick={() => setSkills((prev) => prev.filter((item) => item !== s))}
-                        className="text-slate-400 hover:text-slate-700 cursor-pointer"
-                      >
-                        <FiX size={12} />
-                      </button>
-                    </span>
-                  ))}
-                </div>
-
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={skillInput}
-                    onChange={(e) => {
-                      setSkillInput(e.target.value);
-                      if (e.target.value.trim()) setSkillError('');
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') {
-                        e.preventDefault();
-                        handleAddSkill();
-                      }
-                    }}
-                    placeholder="Tambahkan keahlian (misal: Barista, Kasir, QC)..."
-                    className="flex-1 px-3 py-1.5 rounded-lg bg-white border border-slate-300 text-xs text-slate-900"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddSkill}
-                    className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs font-medium text-slate-700 cursor-pointer"
-                  >
-                    <FiPlus size={13} /> Tambah keahlian
-                  </button>
-                </div>
-                {skillError && (
-                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
-                    {skillError}
-                  </p>
-                )}
-                {stepErrors.skills && (
-                  <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
-                    {stepErrors.skills}
-                  </p>
-                )}
-              </div>
-            </div>
-
-            {Object.values(stepErrors).some(Boolean) && (
-              <div
-                role="alert"
-                className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1"
-              >
-                <p className="font-semibold text-rose-800">
-                  Lengkapi profil wajib berikut sebelum lanjut:
-                </p>
-                <ul className="list-disc list-inside space-y-0.5">
-                  {Object.values(stepErrors)
-                    .filter(Boolean)
-                    .map((msg) => (
-                      <li key={msg}>{msg}</li>
-                    ))}
-                </ul>
-              </div>
-            )}
-
-            <div className="flex items-center justify-between">
-              <button
-                type="button"
-                onClick={() => {
-                  setStepErrors({});
-                  setStep(1);
-                }}
-                className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer"
-              >
-                <FiArrowLeft size={14} /> Kembali
-              </button>
-              <button
-                type="button"
                 onClick={() => handleNextStep(2)}
-                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-6 py-2.5 rounded-lg bg-[#e87d24] hover:bg-[#d56d17] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
               >
                 Lanjut <FiArrowRight size={15} />
               </button>
@@ -1381,7 +1912,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
           <div className="space-y-5">
             <div className="rounded-xl bg-white border border-slate-200 p-6 sm:p-7 shadow-sm space-y-5">
               <div>
-                <h2 className="text-xl font-bold text-slate-900">
+                <h2
+                  ref={stepHeadingRef}
+                  tabIndex={-1}
+                  className="text-xl font-bold text-slate-900 outline-none"
+                >
                   Review dan Kirim Lamaran
                 </h2>
                 <p className="text-xs text-slate-500 mt-1">
@@ -1395,7 +1930,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     <img src={profilePhoto} alt="Foto" className="w-12 h-12 rounded-full object-cover" />
                   ) : (
                     <div className="w-12 h-12 rounded-full bg-[#071f4a] text-white font-bold flex items-center justify-center">
-                      {applicantName.charAt(0).toUpperCase()}
+                      {(applicantName.trim() || 'P').charAt(0).toUpperCase()}
                     </div>
                   )}
                   <div>
@@ -1406,55 +1941,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    setStepErrors({});
-                    setStep(0);
-                  }}
+                  onClick={() => goToStep(0)}
                   className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
-                >
-                  Ubah
-                </button>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-4">
-                <div className="space-y-1 text-xs">
-                  <p className="font-semibold text-slate-900 flex items-center gap-1.5">
-                    <FiFileText size={14} className="text-[#0b2a6f]" /> Dokumen Lamaran &amp; Screening
-                  </p>
-                  <p className="text-slate-700">
-                    Metode Screening Awal:{' '}
-                    <span className="font-medium text-slate-900">Bersedia mengikuti screening AI</span>
-                  </p>
-                  <p className="text-slate-700">
-                    Resumé: {resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Belum ada file dipilih'}
-                  </p>
-                  <p className="text-slate-700">
-                    Surat Lamaran / Cover Letter:{' '}
-                    {coverText.trim() ? 'Ditulis langsung' : 'Belum diisi'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStep(0)}
-                  className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
-                >
-                  Ubah
-                </button>
-              </div>
-
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-4">
-                <div className="space-y-1 text-xs">
-                  <p className="font-semibold text-slate-900">Jawaban Pertanyaan {job.name}</p>
-                  <p className="text-slate-700">Ekspektasi Gaji: {expectedSalary}</p>
-                  <p className="text-slate-700">Kualifikasi: {qualification}</p>
-                  <p className="text-slate-700">
-                    Ketersediaan: {willingness.length ? willingness.join(', ') : '-'}
-                  </p>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setStep(1)}
-                  className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
                 >
                   Ubah
                 </button>
@@ -1483,7 +1971,51 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                 </div>
                 <button
                   type="button"
-                  onClick={() => setStep(2)}
+                  onClick={() => goToStep(0)}
+                  className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  Ubah
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-4">
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-slate-900 flex items-center gap-1.5">
+                    <FiFileText size={14} className="text-[#0b2a6f]" /> Dokumen Lamaran &amp; Screening
+                  </p>
+                  <p className="text-slate-700">
+                    Metode Screening Awal:{' '}
+                    <span className="font-medium text-slate-900">Bersedia mengikuti screening AI</span>
+                  </p>
+                  <p className="text-slate-700">
+                    Resumé: {resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Belum ada file dipilih'}
+                  </p>
+                  <p className="text-slate-700">
+                    Surat Lamaran / Cover Letter:{' '}
+                    {coverText.trim() ? 'Ditulis langsung' : 'Belum diisi'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => goToStep(1)}
+                  className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
+                >
+                  Ubah
+                </button>
+              </div>
+
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-start justify-between gap-4">
+                <div className="space-y-1 text-xs">
+                  <p className="font-semibold text-slate-900">Jawaban Pertanyaan {job.name}</p>
+                  <p className="text-slate-700">Ekspektasi Gaji: {expectedSalary}</p>
+                  <p className="text-slate-700">Kualifikasi: {qualification}</p>
+                  <p className="text-slate-700">
+                    Ketersediaan: {willingness.length ? willingness.join(', ') : '-'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => goToStep(2)}
                   className="px-3 py-1 rounded-lg bg-white border border-slate-300 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer shrink-0"
                 >
                   Ubah
@@ -1528,10 +2060,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             <div className="flex items-center justify-between">
               <button
                 type="button"
-                onClick={() => {
-                  setStepErrors({});
-                  setStep(2);
-                }}
+                onClick={() => goToStep(2)}
                 className="inline-flex items-center gap-1.5 px-5 py-2 rounded-lg bg-white hover:bg-slate-50 border border-slate-300 text-xs sm:text-sm font-medium text-slate-700 cursor-pointer"
               >
                 <FiArrowLeft size={14} /> Kembali
