@@ -1,6 +1,7 @@
 export * from "./http";
 export * from "./statusMap";
 export * from "./authService";
+export * from "./profileService";
 export * from "./jobsService";
 export * from "./applicationsService";
 export * from "./screeningService";

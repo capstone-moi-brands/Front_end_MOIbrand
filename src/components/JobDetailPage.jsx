@@ -1,4 +1,3 @@
-import { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   FiArrowLeft,
@@ -31,9 +30,15 @@ function asList(value) {
   return [];
 }
 
-function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
+function JobDetailPage({
+  job,
+  alreadyApplied = false,
+  isBookmarked = false,
+  onToggleBookmark,
+  onBack,
+  onStartApply,
+}) {
   const { isLight } = useTheme();
-  const [saved, setSaved] = useState(false);
   const priorityInfo = PRIORITY_META[job.priority] || PRIORITY_META.new;
   const isAvailable = isVacancyPublished(job);
   const isApplied = Boolean(alreadyApplied);
@@ -151,11 +156,17 @@ function JobDetailPage({ job, alreadyApplied = false, onBack, onStartApply }) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setSaved((s) => !s)}
+                  aria-pressed={isBookmarked}
+                  onClick={onToggleBookmark}
                   className="btn-glass inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-sm font-medium text-white cursor-pointer"
                 >
-                  <FiBookmark size={15} className={saved ? 'text-[#ef9c44]' : ''} />
-                  {saved ? 'Tersimpan' : 'Simpan'}
+                  <FiBookmark
+                    size={15}
+                    aria-hidden="true"
+                    className={isBookmarked ? 'text-[#ef9c44]' : ''}
+                    fill={isBookmarked ? 'currentColor' : 'none'}
+                  />
+                  {isBookmarked ? 'Tersimpan' : 'Simpan'}
                 </button>
               </div>
             </div>

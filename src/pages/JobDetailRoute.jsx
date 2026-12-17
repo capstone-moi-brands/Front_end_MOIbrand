@@ -8,7 +8,7 @@ import { useJobs } from '../context/JobsContext';
 function JobDetailRoute() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { getJobById, isJobApplied, loading } = useJobs();
+  const { getJobById, isJobApplied, isJobBookmarked, toggleBookmark, loading } = useJobs();
 
   const job = getJobById(id);
 
@@ -19,6 +19,8 @@ function JobDetailRoute() {
     <JobDetailPage
       job={job}
       alreadyApplied={isJobApplied(job.id)}
+      isBookmarked={isJobBookmarked(job.id)}
+      onToggleBookmark={() => toggleBookmark(job.id)}
       onBack={() => navigate('/jobs')}
       onStartApply={() => navigate(`/jobs/${job.id}/apply`)}
     />
