@@ -3,6 +3,8 @@ import { Link } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FiMenu, FiX, FiLogOut, FiUser } from 'react-icons/fi';
 import { isHrdUser } from '../data/jobs';
+import ThemeSwitch from './ThemeSwitch';
+import MoiBrandMark from './MoiBrandMark';
 
 const navLinks = [
   { label: 'Home', href: '#home' },
@@ -13,34 +15,8 @@ const navLinks = [
 
 function MoiFreshLogo() {
   return (
-    <a href="#home" className="inline-flex items-center select-none group">
-      <span className="relative inline-flex items-baseline text-[24px] md:text-[26px] font-bold tracking-tight text-white">
-        <span>MO</span>
-        <span className="relative inline-block">
-          <span>I</span>
-          <svg
-            viewBox="0 0 28 20"
-            className="absolute -top-[10px] -left-[5px] w-[22px] h-[16px] pointer-events-none transition-transform duration-300 group-hover:scale-110 group-hover:-rotate-3"
-            fill="none"
-            aria-hidden="true"
-          >
-            <path
-              d="M11 15C6.5 14.5 3.5 10.8 4 6.5C8 6.8 11.4 10 11 15Z"
-              fill="#6fb34c"
-            />
-            <path
-              d="M12.5 15.5C12.2 9.5 16.4 4.2 22.8 4.2C23.1 10.2 18.8 15.2 12.5 15.5Z"
-              fill="#e68944"
-            />
-          </svg>
-        </span>
-      </span>
-      <span
-        className="ml-1.5 text-[24px] md:text-[26px] font-normal tracking-tight"
-        style={{ color: '#df8d57' }}
-      >
-        Fresh
-      </span>
+    <a href="#home" aria-label="Beranda MOI" className="inline-flex items-center">
+      <MoiBrandMark size="md" />
     </a>
   );
 }
@@ -82,7 +58,7 @@ function Navbar({ user, onSignOut }) {
               className="text-[13.5px] font-normal text-white/85 hover:text-white transition-colors duration-200 relative group"
             >
               {link.label}
-              <span className="absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
+              <span className="nav-underline absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
             </a>
           ))}
 
@@ -91,8 +67,10 @@ function Navbar({ user, onSignOut }) {
             className="text-[13.5px] font-normal text-white/85 hover:text-white transition-colors duration-200 relative group cursor-pointer"
           >
             Lowongan
-            <span className="absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
+            <span className="nav-underline absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
           </Link>
+
+          <ThemeSwitch size="sm" />
 
           {/* Auth Buttons */}
           {user ? (
@@ -135,7 +113,8 @@ function Navbar({ user, onSignOut }) {
         </div>
 
         {/* Mobile Controls */}
-        <div className="flex md:hidden items-center gap-4">
+        <div className="flex md:hidden items-center gap-3">
+          <ThemeSwitch size="sm" />
           <button
             type="button"
             onClick={() => setMobileOpen((prev) => !prev)}

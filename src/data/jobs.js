@@ -2,6 +2,7 @@ import logoSaladMoi from '../assets/images/logo_salad_moi.png';
 import logoHolaJus from '../assets/images/logo_hola_jus.png';
 import logoKopiBuah from '../assets/images/logo_kopi_buah.png';
 import logoEatfit from '../assets/images/logo_eatfit.png';
+import logoMoi from '../assets/images/logo_moi.png';
 
 export const VACANCIES_STORAGE_KEY = 'moi_fresh_vacancies_v2';
 const LEGACY_VACANCIES_STORAGE_KEY = 'moi_fresh_vacancies_v1';
@@ -42,9 +43,9 @@ export const BRAND_OPTIONS = [
   },
   {
     name: 'MOI Brands',
-    logo: logoSaladMoi,
-    accent: 'rgba(111, 179, 76, 0.36)',
-    borderGlow: 'rgba(111, 179, 76, 0.55)',
+    logo: logoMoi,
+    accent: 'rgba(0, 174, 239, 0.34)',
+    borderGlow: 'rgba(77, 96, 128, 0.55)',
   },
 ];
 

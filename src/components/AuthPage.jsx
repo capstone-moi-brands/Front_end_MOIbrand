@@ -11,6 +11,9 @@ import {
 } from 'react-icons/fi';
 
 import { authApi, extractUser } from '../services/api';
+import { useTheme } from '../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
+import MoiBrandMark from './MoiBrandMark';
 
 // Daftar email yang pernah dipakai login (hanya email, untuk auto-fill & shortcut di UI)
 const REMEMBERED_EMAILS_KEY = 'moi_fresh_remembered_emails_v1';
@@ -37,6 +40,7 @@ function saveRememberedEmail(email) {
 }
 
 function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
+  const { isLight } = useTheme();
   const [mode, setMode] = useState(initialMode);
   const [rememberedEmails, setRememberedEmails] = useState(loadRememberedEmails);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -116,15 +120,16 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
     <div className="relative min-h-screen w-full overflow-hidden bg-[#080b06] text-white flex flex-col justify-between">
       {/* Green & Espresso Brown MOI Fresh Ambient Room Background */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 65% 60% at 18% 88%, rgba(92, 50, 16, 0.55) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 82% 18%, rgba(34, 62, 22, 0.58) 0%, transparent 64%), linear-gradient(135deg, #091007 0%, #14120c 50%, #070604 100%)',
+          background: isLight
+            ? 'radial-gradient(ellipse 65% 60% at 18% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 82% 18%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), radial-gradient(ellipse 40% 40% at 50% 50%, rgba(0, 174, 239, 0.08) 0%, transparent 70%), linear-gradient(135deg, #F5EDE4 0%, #E9D9CA 52%, #E2CFC0 100%)'
+            : 'radial-gradient(ellipse 65% 60% at 18% 88%, rgba(92, 50, 16, 0.55) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 82% 18%, rgba(34, 62, 22, 0.58) 0%, transparent 64%), linear-gradient(135deg, #091007 0%, #14120c 50%, #070604 100%)',
         }}
       />
 
       {/* Top Bar */}
-      <header className="relative z-30 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-5 flex items-center justify-between">
+      <header className="relative z-30 max-w-[1360px] w-full mx-auto px-6 sm:px-10 py-5 flex items-center justify-between gap-3">
         <button
           type="button"
           onClick={onBack}
@@ -134,11 +139,9 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
           Kembali ke MOI Fresh
         </button>
 
-        <div className="flex items-center gap-1.5 text-sm font-bold tracking-tight">
-          <span className="text-white">MOI</span>
-          <span style={{ color: '#df8d57' }} className="font-normal">
-            Fresh
-          </span>
+        <div className="flex items-center gap-3">
+          <ThemeSwitch size="sm" />
+          <MoiBrandMark size="sm" />
         </div>
       </header>
 
@@ -151,10 +154,12 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
           transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
           className="relative w-full max-w-[680px] rounded-3xl overflow-hidden border border-white/20 backdrop-blur-xl will-change-transform"
           style={{
-            background:
-              'linear-gradient(135deg, rgba(38, 62, 26, 0.38) 0%, rgba(28, 22, 16, 0.62) 52%, rgba(92, 48, 16, 0.38) 100%)',
-            boxShadow:
-              '0 28px 80px rgba(0, 0, 0, 0.72), inset 0 1.5px 1px rgba(255, 255, 255, 0.28)',
+            background: isLight
+              ? 'linear-gradient(135deg, rgba(253, 249, 244, 0.94) 0%, rgba(244, 232, 220, 0.9) 55%, rgba(233, 217, 202, 0.92) 100%)'
+              : 'linear-gradient(135deg, rgba(38, 62, 26, 0.38) 0%, rgba(28, 22, 16, 0.62) 52%, rgba(92, 48, 16, 0.38) 100%)',
+            boxShadow: isLight
+              ? '0 26px 68px rgba(77, 96, 128, 0.18), inset 0 1.5px 1px rgba(255, 255, 255, 0.95)'
+              : '0 28px 80px rgba(0, 0, 0, 0.72), inset 0 1.5px 1px rgba(255, 255, 255, 0.28)',
           }}
         >
               {/* Desktop Sliding 2-Panel Layout */}
@@ -345,18 +350,30 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                 <motion.div
                   animate={{ x: mode === 'signin' ? '100%' : '0%' }}
                   transition={{ duration: 0.55, ease: [0.22, 1, 0.36, 1] }}
+                  data-keep-white={isLight ? 'true' : undefined}
                   className="absolute inset-y-0 left-0 w-1/2 z-20 p-8 flex flex-col justify-center overflow-hidden border-white/20 will-change-transform"
                   style={{
-                    background:
-                      'linear-gradient(145deg, rgba(42, 74, 28, 0.65) 0%, rgba(28, 22, 14, 0.78) 50%, rgba(108, 56, 18, 0.68) 100%)',
+                    background: isLight
+                      ? 'linear-gradient(145deg, #566B8F 0%, #4D6080 56%, #394965 100%)'
+                      : 'linear-gradient(145deg, rgba(42, 74, 28, 0.65) 0%, rgba(28, 22, 14, 0.78) 50%, rgba(108, 56, 18, 0.68) 100%)',
                     backdropFilter: 'blur(20px)',
-                    borderLeft: mode === 'signin' ? '1.5px solid rgba(255,255,255,0.22)' : 'none',
-                    borderRight: mode === 'signup' ? '1.5px solid rgba(255,255,255,0.22)' : 'none',
+                    borderLeft:
+                      mode === 'signin'
+                        ? isLight
+                          ? '1.5px solid rgba(255, 255, 255, 0.22)'
+                          : '1.5px solid rgba(255,255,255,0.22)'
+                        : 'none',
+                    borderRight:
+                      mode === 'signup'
+                        ? isLight
+                          ? '1.5px solid rgba(255, 255, 255, 0.22)'
+                          : '1.5px solid rgba(255,255,255,0.22)'
+                        : 'none',
                   }}
                 >
                   {/* Subtle diagonal specular highlight inside sliding glass */}
                   <div
-                    className="absolute -inset-y-10 -left-12 w-28 bg-white/[0.06] pointer-events-none"
+                    className="absolute -inset-y-10 -left-12 w-28 bg-white/[0.08] pointer-events-none"
                     style={{ transform: 'skewX(-12deg)' }}
                   />
 
@@ -384,7 +401,7 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                           </>
                         )}
                       </h2>
-                      <p className="text-xs text-white/75 leading-relaxed mt-3 mb-6 max-w-[230px]">
+                      <p className="text-xs text-white/80 leading-relaxed mt-3 mb-6 max-w-[230px]">
                         {mode === 'signin'
                           ? 'Belum punya akun MOI Fresh? Daftar sekarang untuk menikmati kesegaran alami setiap hari.'
                           : 'Sudah menjadi member? Silakan login dengan akun MOI Fresh kamu.'}
@@ -392,7 +409,11 @@ function AuthPage({ initialMode = 'signin', onBack, onAuthSuccess }) {
                       <button
                         type="button"
                         onClick={() => switchMode(mode === 'signin' ? 'signup' : 'signin')}
-                        className="btn-glass inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold text-white cursor-pointer"
+                        className={`inline-flex items-center gap-2 px-5 py-2.5 rounded-full text-xs font-semibold cursor-pointer transition-all ${
+                          isLight
+                            ? 'bg-[#E9D9CA] text-[#223047] hover:bg-[#F5EDE4] shadow-[0_8px_20px_rgba(24,34,54,0.24)] border border-white/45'
+                            : 'btn-glass text-white'
+                        }`}
                       >
                         {mode === 'signin' ? 'Create Account' : 'Sign In'}
                         <FiArrowRight size={14} />

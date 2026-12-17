@@ -1,5 +1,6 @@
 import { motion } from 'framer-motion';
 import { FiUser } from 'react-icons/fi';
+import { useTheme } from '../context/ThemeContext';
 
 import photoFirzatullah from '../assets/images/team/firzatullah-tri-ardana.jpg';
 import photoSahrul from '../assets/images/team/muhammad-sahrul-ramadhan.jpg';
@@ -55,7 +56,7 @@ const TEAM_MEMBERS = [
   },
 ];
 
-function TeamMemberCard({ member, index }) {
+function TeamMemberCard({ member, index, isLight }) {
   const isLeader = member.role === 'Leader';
 
   return (
@@ -66,16 +67,30 @@ function TeamMemberCard({ member, index }) {
       transition={{ duration: 0.45, delay: index * 0.06 }}
       className={`relative rounded-2xl p-6 flex flex-col items-center text-center backdrop-blur-md border transition-all duration-300 ${
         isLeader
-          ? 'bg-white/[0.06] border-[#e88a2e]/50 shadow-[0_0_28px_rgba(232,138,46,0.12)]'
-          : 'bg-white/[0.03] border-white/10 hover:border-white/25 hover:bg-white/[0.05]'
+          ? isLight
+            ? 'border-[#F4721E]/60 shadow-[0_14px_34px_rgba(244,114,30,0.18)]'
+            : 'bg-white/[0.06] border-[#e88a2e]/50 shadow-[0_0_28px_rgba(232,138,46,0.16)]'
+          : isLight
+            ? 'bg-white/[0.03] border-white/10 shadow-[0_12px_28px_rgba(77,96,128,0.1)] hover:border-white/25'
+            : 'bg-white/[0.03] border-white/10 hover:border-white/25 hover:bg-white/[0.05]'
       }`}
+      style={
+        isLeader && isLight
+          ? {
+              background:
+                'linear-gradient(145deg, rgba(253, 249, 244, 0.96) 0%, rgba(252, 233, 214, 0.9) 100%)',
+            }
+          : undefined
+      }
     >
       {/* Role Pill */}
       <span
         className={`mb-4 px-3 py-0.5 rounded-full text-[10.5px] font-semibold tracking-wide ${
           isLeader
             ? 'bg-[#e88a2e] text-white'
-            : 'bg-white/[0.07] text-white/65'
+            : isLight
+              ? 'bg-[#4D6080]/12 text-[#4D6080]'
+              : 'bg-white/[0.07] text-white/65'
         }`}
       >
         {member.role}
@@ -85,8 +100,12 @@ function TeamMemberCard({ member, index }) {
       <div
         className={`mb-4 w-24 h-24 rounded-full overflow-hidden flex items-center justify-center border-2 select-none ${
           isLeader
-            ? 'border-[#ef9c44] bg-gradient-to-br from-[#e88a2e]/30 to-[#3a200a]'
-            : 'border-white/20 bg-gradient-to-br from-[#e88a2e]/20 to-[#1a1f14]'
+            ? isLight
+              ? 'border-[#F4721E] bg-gradient-to-br from-[#FDE2CC] to-[#E9D9CA]'
+              : 'border-[#ef9c44] bg-gradient-to-br from-[#e88a2e]/30 to-[#3a200a]'
+            : isLight
+              ? 'border-[#4D6080]/30 bg-gradient-to-br from-[#EFE3D7] to-[#DCE4EE]'
+              : 'border-white/20 bg-gradient-to-br from-[#e88a2e]/20 to-[#1a1f14]'
         }`}
       >
         {member.photo ? (
@@ -116,6 +135,7 @@ function TeamMemberCard({ member, index }) {
 }
 
 function TeamSection() {
+  const { isLight } = useTheme();
   return (
     <section
       id="tentang-kami"
@@ -138,6 +158,7 @@ function TeamSection() {
               key={member.id}
               member={member}
               index={idx}
+              isLight={isLight}
             />
           ))}
         </div>

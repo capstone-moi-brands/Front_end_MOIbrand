@@ -27,6 +27,8 @@ import {
 import { toApplicationStatusLabel } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
+import { useTheme } from '../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
 
 const STATUS_BADGE = {
   Masuk: 'bg-sky-500/20 text-sky-200 border-sky-400/35',
@@ -53,6 +55,7 @@ function getCircularOffset(index, activeIndex, total) {
 function DashboardPage() {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
+  const { isLight } = useTheme();
   // Data lowongan & lamaran dibagikan lewat JobsContext (dipakai juga oleh rute detail/lamaran).
   const { vacancies, myApplications, appliedJobIds, loading, error, refresh } = useJobs();
 
@@ -189,16 +192,19 @@ function DashboardPage() {
     <div className="relative min-h-screen w-full overflow-hidden bg-[#080b06] text-white flex flex-col justify-between">
       {/* MOI Fresh Green & Espresso Brown Ambient Background */}
       <div
-        className="absolute inset-0 pointer-events-none"
+        className="absolute inset-0 pointer-events-none transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 65% 60% at 18% 86%, rgba(102, 56, 18, 0.52) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 82% 18%, rgba(34, 64, 22, 0.54) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #14120c 50%, #070604 100%)',
+          background: isLight
+            ? 'radial-gradient(ellipse 65% 60% at 18% 86%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 82% 18%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), radial-gradient(ellipse 42% 42% at 50% 50%, rgba(0, 174, 239, 0.08) 0%, transparent 70%), linear-gradient(145deg, #F5EDE4 0%, #E9D9CA 52%, #E2CFC0 100%)'
+            : 'radial-gradient(ellipse 65% 60% at 18% 86%, rgba(102, 56, 18, 0.52) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 82% 18%, rgba(34, 64, 22, 0.54) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #14120c 50%, #070604 100%)',
         }}
       />
 
       {/* Active card ambient spotlight */}
       <div
-        className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[360px] rounded-full blur-[130px] pointer-events-none transition-colors duration-700"
+        className={`absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-[620px] h-[360px] rounded-full blur-[130px] pointer-events-none transition-colors duration-700 ${
+          isLight ? 'opacity-38' : 'opacity-100'
+        }`}
         style={{ background: activeJob?.accent || 'rgba(111, 179, 76, 0.25)' }}
       />
 
@@ -212,8 +218,9 @@ function DashboardPage() {
             transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
             className="fixed top-16 right-4 sm:right-8 z-[65] w-[calc(100%-2rem)] max-w-[380px] rounded-2xl p-3.5 text-white border border-white/20 backdrop-blur-2xl shadow-2xl"
             style={{
-              background:
-                'linear-gradient(145deg, rgba(26, 32, 20, 0.88) 0%, rgba(12, 15, 10, 0.9) 100%)',
+              background: isLight
+                ? 'linear-gradient(145deg, rgba(253, 249, 244, 0.97) 0%, rgba(233, 217, 202, 0.96) 100%)'
+                : 'linear-gradient(145deg, rgba(26, 32, 20, 0.88) 0%, rgba(12, 15, 10, 0.9) 100%)',
             }}
           >
             <div className="flex items-start gap-3">
@@ -262,6 +269,7 @@ function DashboardPage() {
         </div>
 
         <div className="flex items-center gap-2">
+          <ThemeSwitch size="sm" />
           <button
             type="button"
             onClick={() => {
@@ -337,8 +345,9 @@ function DashboardPage() {
             transition={{ duration: 0.2 }}
             className="fixed top-16 right-4 sm:right-10 z-50 w-[calc(100%-2rem)] max-w-[400px] max-h-[75vh] overflow-y-auto rounded-3xl border border-white/20 p-5 text-white backdrop-blur-2xl shadow-2xl space-y-4"
             style={{
-              background:
-                'linear-gradient(145deg, rgba(22, 26, 18, 0.92) 0%, rgba(10, 12, 8, 0.94) 100%)',
+              background: isLight
+                ? 'linear-gradient(145deg, rgba(253, 249, 244, 0.98) 0%, rgba(233, 217, 202, 0.97) 100%)'
+                : 'linear-gradient(145deg, rgba(22, 26, 18, 0.92) 0%, rgba(10, 12, 8, 0.94) 100%)',
             }}
           >
             <div className="flex items-center justify-between pb-2 border-b border-white/10">
@@ -584,13 +593,25 @@ function DashboardPage() {
                   style={{
                     zIndex,
                     transformStyle: 'preserve-3d',
-                    borderColor: isCenter ? job.borderGlow : 'rgba(255, 255, 255, 0.16)',
-                    background: isCenter
-                      ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(24, 22, 16, 0.78) 55%, rgba(255, 255, 255, 0.08) 100%)'
-                      : 'linear-gradient(145deg, rgba(255, 255, 255, 0.07) 0%, rgba(16, 16, 12, 0.72) 100%)',
-                    boxShadow: isCenter
-                      ? `0 24px 60px rgba(0, 0, 0, 0.72), 0 0 36px ${job.accent}, inset 0 1.5px 1px rgba(255, 255, 255, 0.35)`
-                      : '0 14px 36px rgba(0, 0, 0, 0.55)',
+                    borderColor: isCenter
+                      ? job.borderGlow
+                      : isLight
+                        ? 'rgba(77, 96, 128, 0.22)'
+                        : 'rgba(255, 255, 255, 0.16)',
+                    background: isLight
+                      ? isCenter
+                        ? 'linear-gradient(145deg, rgba(253, 249, 244, 0.97) 0%, rgba(244, 232, 220, 0.95) 60%, rgba(253, 242, 230, 0.96) 100%)'
+                        : 'linear-gradient(145deg, rgba(253, 249, 244, 0.86) 0%, rgba(233, 217, 202, 0.82) 100%)'
+                      : isCenter
+                        ? 'linear-gradient(145deg, rgba(255, 255, 255, 0.14) 0%, rgba(24, 22, 16, 0.78) 55%, rgba(255, 255, 255, 0.08) 100%)'
+                        : 'linear-gradient(145deg, rgba(255, 255, 255, 0.07) 0%, rgba(16, 16, 12, 0.72) 100%)',
+                    boxShadow: isLight
+                      ? isCenter
+                        ? `0 22px 52px rgba(77, 96, 128, 0.2), 0 0 28px ${job.accent}, inset 0 1.5px 1px rgba(255, 255, 255, 1)`
+                        : '0 12px 30px rgba(77, 96, 128, 0.13)'
+                      : isCenter
+                        ? `0 24px 60px rgba(0, 0, 0, 0.72), 0 0 36px ${job.accent}, inset 0 1.5px 1px rgba(255, 255, 255, 0.35)`
+                        : '0 14px 36px rgba(0, 0, 0, 0.55)',
                   }}
                   className="absolute w-[265px] sm:w-[305px] h-[355px] sm:h-[375px] rounded-3xl border backdrop-blur-xl p-4 flex flex-col justify-between cursor-pointer select-none will-change-transform"
                 >
@@ -730,7 +751,13 @@ function DashboardPage() {
                     onClick={() => setActiveIndex(idx)}
                     aria-label={`Pilih ${b.roleTitle}`}
                     className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${
-                      idx === safeIndex ? 'w-6 bg-[#ef9c44]' : 'w-2 bg-white/30 hover:bg-white/55'
+                      idx === safeIndex
+                        ? isLight
+                          ? 'w-6 bg-[#F4721E]'
+                          : 'w-6 bg-[#ef9c44]'
+                        : isLight
+                          ? 'w-2 bg-[#4D6080]/30 hover:bg-[#4D6080]/55'
+                          : 'w-2 bg-white/30 hover:bg-white/55'
                     }`}
                   />
                 ))}

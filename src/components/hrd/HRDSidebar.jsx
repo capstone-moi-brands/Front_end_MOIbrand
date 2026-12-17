@@ -9,7 +9,8 @@ import {
   FiSidebar,
   FiUsers,
 } from 'react-icons/fi';
-import { GLASS_CAPSULE_STYLE, GLASS_TOOLTIP_STYLE, V57_EASE } from './hrdTheme';
+import { getGlassCapsuleStyle, getGlassTooltipStyle, V57_EASE } from './hrdTheme';
+import { useTheme } from '../../context/ThemeContext';
 
 const SIDEBAR_ITEMS = [
   { id: 'overview', label: 'Ringkasan', shortLabel: 'Home', icon: FiHome },
@@ -29,7 +30,10 @@ function HRDSidebar({
   newApplicantCount,
   onOpenApplicantPortal,
 }) {
+  const { isLight } = useTheme();
   const [hoveredId, setHoveredId] = useState(null);
+  const capsuleStyle = getGlassCapsuleStyle(isLight);
+  const tooltipStyle = getGlassTooltipStyle(isLight);
 
   const getBadge = (id) => {
     if (id === 'vacancies') return openCount;
@@ -47,7 +51,7 @@ function HRDSidebar({
         className="fixed left-4 lg:left-6 top-1/2 -translate-y-1/2 z-40 hidden md:flex flex-col items-center gap-3 select-none"
       >
         <div
-          style={GLASS_CAPSULE_STYLE}
+          style={capsuleStyle}
           className={`border border-white/20 flex flex-col transition-all duration-300 ${
             expanded ? 'w-[216px] rounded-[28px] p-2.5 gap-1.5' : 'w-[58px] rounded-full p-1.5 gap-1.5'
           }`}
@@ -80,7 +84,7 @@ function HRDSidebar({
                     <motion.span
                       layoutId="hrdSidebarActivePill"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className={`absolute inset-0 bg-white shadow-[0_0_22px_rgba(255,255,255,0.42)] ${
+                      className={`hrd-active-pill absolute inset-0 bg-white shadow-[0_0_22px_rgba(255,255,255,0.42)] ${
                         expanded ? 'rounded-2xl' : 'rounded-full'
                       }`}
                     />
@@ -88,7 +92,7 @@ function HRDSidebar({
 
                   <span
                     className={`relative z-10 flex items-center gap-3 ${
-                      isActive ? 'text-[#12160e]' : 'text-white/75 hover:text-white'
+                      isActive ? 'hrd-active-label text-[#12160e]' : 'text-white/75 hover:text-white'
                     }`}
                   >
                     <Icon size={18} strokeWidth={isActive ? 2.3 : 1.9} />
@@ -101,7 +105,9 @@ function HRDSidebar({
                     <span
                       className={`relative z-10 px-2 py-0.5 rounded-full text-[10px] font-bold ${
                         isActive
-                          ? 'bg-[#12160e]/12 text-[#12160e]'
+                          ? isLight
+                            ? 'bg-white/20 text-white'
+                            : 'bg-[#12160e]/12 text-[#12160e]'
                           : hasAlertDot
                             ? 'bg-[#ef9c44]/25 text-[#ffd49e] border border-[#ef9c44]/40'
                             : 'bg-white/10 text-white/75'
@@ -124,7 +130,7 @@ function HRDSidebar({
                       animate={{ opacity: 1, x: 0, scale: 1 }}
                       exit={{ opacity: 0, x: -4, scale: 0.94 }}
                       transition={{ duration: 0.16, ease: V57_EASE }}
-                      style={GLASS_TOOLTIP_STYLE}
+                      style={tooltipStyle}
                       className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-full border border-white/20 flex items-center gap-2 whitespace-nowrap z-50"
                     >
                       <span className="text-xs font-medium text-white">{item.label}</span>
@@ -169,7 +175,7 @@ function HRDSidebar({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -4, scale: 0.94 }}
                   transition={{ duration: 0.16, ease: V57_EASE }}
-                  style={GLASS_TOOLTIP_STYLE}
+                  style={tooltipStyle}
                   className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-full border border-white/20 whitespace-nowrap z-50"
                 >
                   <span className="text-xs font-medium text-[#a7e883]">Preview Portal Pelamar</span>
@@ -205,7 +211,7 @@ function HRDSidebar({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -4, scale: 0.94 }}
                   transition={{ duration: 0.16, ease: V57_EASE }}
-                  style={GLASS_TOOLTIP_STYLE}
+                  style={tooltipStyle}
                   className="pointer-events-none absolute left-full top-1/2 -translate-y-1/2 ml-3 px-3 py-1.5 rounded-full border border-white/20 whitespace-nowrap z-50"
                 >
                   <span className="text-xs font-medium text-white/90">Perluas Sidebar</span>
@@ -219,7 +225,7 @@ function HRDSidebar({
       {/* Mobile Floating Glass Bottom Dock */}
       <nav
         aria-label="Navigasi Mobile HRD"
-        style={GLASS_CAPSULE_STYLE}
+        style={capsuleStyle}
         className="fixed bottom-4 left-1/2 -translate-x-1/2 z-40 md:hidden flex items-center gap-1 p-1.5 rounded-full border border-white/20"
       >
         {SIDEBAR_ITEMS.map((item) => {
@@ -238,15 +244,15 @@ function HRDSidebar({
                 <motion.span
                   layoutId="hrdMobileDockActivePill"
                   transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                  className="absolute inset-0 rounded-full bg-white shadow-[0_0_16px_rgba(255,255,255,0.4)]"
+                  className="hrd-active-pill absolute inset-0 rounded-full bg-white shadow-[0_0_16px_rgba(255,255,255,0.4)]"
                 />
               )}
               <Icon
                 size={16}
-                className={`relative z-10 ${isActive ? 'text-[#12160e]' : 'text-white/75'}`}
+                className={`relative z-10 ${isActive ? 'hrd-active-label text-[#12160e]' : 'text-white/75'}`}
               />
               {isActive && (
-                <span className="relative z-10 text-[11px] font-bold text-[#12160e]">
+                <span className="hrd-active-label relative z-10 text-[11px] font-bold text-[#12160e]">
                   {item.shortLabel}
                 </span>
               )}

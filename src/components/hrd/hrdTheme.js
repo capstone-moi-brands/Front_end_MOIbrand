@@ -32,6 +32,15 @@ export const GLASS_CARD_STYLE = {
     '0 20px 50px rgba(0, 0, 0, 0.48), inset 0 1px 0 rgba(255, 255, 255, 0.22), inset 0 -1px 0 rgba(255, 255, 255, 0.05)',
 };
 
+export const LIGHT_GLASS_CARD_STYLE = {
+  background:
+    'linear-gradient(145deg, rgba(253, 249, 244, 0.94) 0%, rgba(244, 232, 220, 0.86) 58%, rgba(253, 249, 244, 0.9) 100%)',
+  backdropFilter: 'blur(24px) saturate(150%)',
+  WebkitBackdropFilter: 'blur(24px) saturate(150%)',
+  boxShadow:
+    '0 18px 44px rgba(77, 96, 128, 0.11), inset 0 1px 0 rgba(255, 255, 255, 0.95), inset 0 -1px 0 rgba(77, 96, 128, 0.08)',
+};
+
 export const GLASS_CAPSULE_STYLE = {
   background:
     'linear-gradient(160deg, rgba(255, 255, 255, 0.14) 0%, rgba(18, 20, 14, 0.68) 60%, rgba(255, 255, 255, 0.06) 100%)',
@@ -41,6 +50,15 @@ export const GLASS_CAPSULE_STYLE = {
     '0 18px 44px rgba(0, 0, 0, 0.55), inset 0 1px 1px rgba(255, 255, 255, 0.26)',
 };
 
+export const LIGHT_GLASS_CAPSULE_STYLE = {
+  background:
+    'linear-gradient(160deg, rgba(253, 249, 244, 0.95) 0%, rgba(233, 217, 202, 0.88) 60%, rgba(253, 249, 244, 0.92) 100%)',
+  backdropFilter: 'blur(26px) saturate(150%)',
+  WebkitBackdropFilter: 'blur(26px) saturate(150%)',
+  boxShadow:
+    '0 16px 38px rgba(77, 96, 128, 0.14), inset 0 1px 1px rgba(255, 255, 255, 0.98)',
+};
+
 export const GLASS_TOOLTIP_STYLE = {
   background:
     'linear-gradient(145deg, rgba(28, 32, 22, 0.88) 0%, rgba(12, 14, 10, 0.92) 100%)',
@@ -48,6 +66,26 @@ export const GLASS_TOOLTIP_STYLE = {
   WebkitBackdropFilter: 'blur(20px)',
   boxShadow: '0 10px 26px rgba(0, 0, 0, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.22)',
 };
+
+export const LIGHT_GLASS_TOOLTIP_STYLE = {
+  background:
+    'linear-gradient(145deg, rgba(253, 249, 244, 0.97) 0%, rgba(233, 217, 202, 0.95) 100%)',
+  backdropFilter: 'blur(20px)',
+  WebkitBackdropFilter: 'blur(20px)',
+  boxShadow: '0 12px 28px rgba(77, 96, 128, 0.16), inset 0 1px 0 rgba(255, 255, 255, 1)',
+};
+
+export function getGlassCardStyle(isLight) {
+  return isLight ? LIGHT_GLASS_CARD_STYLE : GLASS_CARD_STYLE;
+}
+
+export function getGlassCapsuleStyle(isLight) {
+  return isLight ? LIGHT_GLASS_CAPSULE_STYLE : GLASS_CAPSULE_STYLE;
+}
+
+export function getGlassTooltipStyle(isLight) {
+  return isLight ? LIGHT_GLASS_TOOLTIP_STYLE : GLASS_TOOLTIP_STYLE;
+}
 
 // V57 smooth spatial exit & entry timing
 export const V57_EASE = [0.22, 1, 0.36, 1];

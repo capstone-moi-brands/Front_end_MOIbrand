@@ -5,9 +5,15 @@ import { FaTiktok } from 'react-icons/fa';
 import FloatingElements from './FloatingElements';
 import ProductThumbnails from './ProductThumbnails';
 import { sharedAmbientGarnishes } from '../data/products';
+import { useTheme } from '../context/ThemeContext';
 
 function Hero({ products, activeIndex, onThumbnailClick }) {
+  const { isLight } = useTheme();
   const product = products[activeIndex];
+  const heroBg = isLight ? product.lightBgGradient || product.bgGradient : product.bgGradient;
+  const heroSpot = isLight
+    ? product.lightSpotlightColor || product.spotlightColor
+    : product.spotlightColor;
 
   // Smooth spring-damped mouse parallax
   const rawMouseX = useMotionValue(0);
@@ -37,20 +43,20 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
       {/* Crossfading moody background gradient */}
       <AnimatePresence>
         <motion.div
-          key={`${product.id}-bg`}
+          key={`${product.id}-${isLight ? 'light' : 'dark'}-bg`}
           className="absolute inset-0 z-0"
-          style={{ background: product.bgGradient }}
+          style={{ background: heroBg }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.85, ease: 'easeInOut' }}
+          transition={{ duration: 0.75, ease: 'easeInOut' }}
         />
       </AnimatePresence>
 
       {/* Subtle golden atmospheric mist & sparkle glow at lower-left/center */}
       <div
         className="absolute -bottom-16 left-[10%] w-[520px] h-[300px] rounded-full pointer-events-none z-[1] animate-mist blur-[70px]"
-        style={{ background: product.spotlightColor }}
+        style={{ background: heroSpot }}
       />
 
       {/* Giant Background Watermark Text with smooth horizontal video-style glide */}
@@ -97,7 +103,11 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
                 transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
               >
                 <h1
-                  className="font-serif-display font-semibold text-white leading-[1.14] tracking-[-0.01em] mb-4 whitespace-pre-line drop-shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
+                  className={`font-serif-display font-semibold text-white leading-[1.14] tracking-[-0.01em] mb-4 whitespace-pre-line ${
+                    isLight
+                      ? 'drop-shadow-[0_2px_12px_rgba(255,255,255,0.6)]'
+                      : 'drop-shadow-[0_4px_20px_rgba(0,0,0,0.4)]'
+                  }`}
                   style={{ fontSize: 'clamp(1.75rem, 2.75vw, 2.85rem)' }}
                 >
                   {product.title}
@@ -118,11 +128,15 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ duration: 0.7 }}
               className="absolute bottom-[10%] w-[240px] sm:w-[300px] h-[210px] rounded-full blur-[65px] pointer-events-none"
-              style={{ background: product.spotlightColor }}
+              style={{ background: heroSpot }}
             />
 
             {/* Ground shadow under cup/bowl */}
-            <div className="absolute bottom-[3%] w-[190px] sm:w-[240px] h-[30px] rounded-full bg-black/75 blur-xl pointer-events-none z-[12]" />
+            <div
+              className={`absolute bottom-[3%] w-[190px] sm:w-[240px] h-[30px] rounded-full blur-xl pointer-events-none z-[12] transition-colors duration-500 ${
+                isLight ? 'bg-[#3d311f]/25' : 'bg-black/75'
+              }`}
+            />
 
             {/* Overlapping AnimatePresence without mode="wait" so incoming cup rises IN FRONT of receding cup */}
             <div className="relative w-full h-full flex items-end justify-center pb-2 sm:pb-3">
@@ -159,11 +173,15 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
                     draggable={false}
                     animate={{ y: [0, -6, 0] }}
                     transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
-                    className={
+                    className={`${
                       product.imageType === 'cup'
-                        ? 'h-[260px] sm:h-[320px] lg:h-[min(62vh,440px)] w-auto object-contain drop-shadow-[0_24px_38px_rgba(0,0,0,0.7)] select-none'
-                        : 'w-[230px] sm:w-[290px] lg:w-[min(27vw,375px)] h-auto object-contain drop-shadow-[0_24px_38px_rgba(0,0,0,0.7)] select-none mb-2 lg:mb-4'
-                    }
+                        ? 'h-[260px] sm:h-[320px] lg:h-[min(62vh,440px)] w-auto object-contain select-none'
+                        : 'w-[230px] sm:w-[290px] lg:w-[min(27vw,375px)] h-auto object-contain select-none mb-2 lg:mb-4'
+                    } ${
+                      isLight
+                        ? 'drop-shadow-[0_18px_28px_rgba(45,35,18,0.22)]'
+                        : 'drop-shadow-[0_24px_38px_rgba(0,0,0,0.7)]'
+                    }`}
                   />
                 </motion.div>
               </AnimatePresence>
