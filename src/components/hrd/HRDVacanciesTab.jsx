@@ -22,7 +22,8 @@ import {
   isVacancyPublished,
   saveJobMeta,
 } from '../../data/jobs';
-import { GLASS_CARD_STYLE, getGlassEnterMotion } from './hrdTheme';
+import { getGlassCardStyle, getGlassEnterMotion } from './hrdTheme';
+import { useTheme } from '../../context/ThemeContext';
 
 function HRDVacanciesTab({
   vacancies,
@@ -45,6 +46,8 @@ function HRDVacanciesTab({
   onResetVacancies,
   deleteError,
 }) {
+  const { isLight } = useTheme();
+  const cardStyle = getGlassCardStyle(isLight);
   const [confirmDeleteId, setConfirmDeleteId] = useState(null);
   const [deletingId, setDeletingId] = useState(null);
 
@@ -99,7 +102,7 @@ function HRDVacanciesTab({
       {/* Header + Search + Create + Filter Controls */}
       <motion.div
         {...getGlassEnterMotion(0)}
-        style={GLASS_CARD_STYLE}
+        style={cardStyle}
         className="rounded-3xl border border-white/16 p-4 sm:p-5 space-y-4"
       >
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
@@ -189,7 +192,7 @@ function HRDVacanciesTab({
       {vacancies.length === 0 ? (
         <motion.div
           {...getGlassEnterMotion(1)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="rounded-3xl border border-white/16 p-10 text-center flex flex-col items-center gap-3"
         >
           <div className="w-12 h-12 rounded-2xl bg-white/[0.06] border border-white/12 flex items-center justify-center">
@@ -205,7 +208,7 @@ function HRDVacanciesTab({
       ) : filteredVacancies.length === 0 ? (
         <motion.div
           {...getGlassEnterMotion(1)}
-          style={GLASS_CARD_STYLE}
+          style={cardStyle}
           className="rounded-3xl border border-white/16 p-10 text-center text-xs text-white/60"
         >
           Tidak ada posisi yang sesuai dengan filter atau pencarian.
@@ -227,8 +230,8 @@ function HRDVacanciesTab({
                 {...getGlassEnterMotion(idx + 1, 0.04)}
                 whileHover={{ y: -4 }}
                 style={{
-                  ...GLASS_CARD_STYLE,
-                  background: `radial-gradient(circle at 90% 10%, ${job.accent || 'rgba(111,179,76,0.16)'}, transparent 52%), ${GLASS_CARD_STYLE.background}`,
+                  ...cardStyle,
+                  background: `radial-gradient(circle at 90% 10%, ${job.accent || 'rgba(111,179,76,0.16)'}, transparent 52%), ${cardStyle.background}`,
                 }}
                 className={`rounded-2xl border p-4 sm:p-5 transition-colors space-y-4 ${
                   published ? 'border-white/20 hover:border-white/32' : 'border-white/10 opacity-85'

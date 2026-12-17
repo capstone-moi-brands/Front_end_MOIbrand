@@ -43,7 +43,10 @@ import HRDVacancyModal from './hrd/HRDVacancyModal';
 import HRDApplicantsTab from './hrd/HRDApplicantsTab';
 import HRDDivisionsTab from './hrd/HRDDivisionsTab';
 import HRDSettingsTab from './hrd/HRDSettingsTab';
-import { GLASS_CAPSULE_STYLE, TAB_STAGE_TRANSITION, V57_EASE } from './hrd/hrdTheme';
+import { getGlassCapsuleStyle, TAB_STAGE_TRANSITION, V57_EASE } from './hrd/hrdTheme';
+import { useTheme } from '../context/ThemeContext';
+import ThemeSwitch from './ThemeSwitch';
+import MoiBrandMark from './MoiBrandMark';
 
 const TOP_PILLS = [
   { id: 'overview', label: 'Ringkasan' },
@@ -77,6 +80,7 @@ function buildJobPayload(job) {
 }
 
 function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }) {
+  const { isLight } = useTheme();
   const [activeTab, setActiveTab] = useState('overview');
   const [sidebarExpanded, setSidebarExpanded] = useState(false);
   const [vacancies, setVacancies] = useState(() => loadVacancies());
@@ -672,19 +676,24 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     <div className="relative min-h-screen w-full bg-[#080b06] text-white overflow-x-hidden">
       {/* MOI Fresh Ambient Glass Backdrop */}
       <div
-        className="fixed inset-0 pointer-events-none"
+        className="fixed inset-0 pointer-events-none transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 68% 60% at 15% 88%, rgba(102, 56, 18, 0.54) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 16%, rgba(34, 64, 22, 0.56) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #14120c 52%, #070604 100%)',
+          background: isLight
+            ? 'radial-gradient(ellipse 68% 60% at 15% 88%, rgba(244, 114, 30, 0.2) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 16%, rgba(77, 96, 128, 0.22) 0%, transparent 64%), radial-gradient(ellipse 45% 45% at 50% 45%, rgba(0, 174, 239, 0.08) 0%, transparent 70%), linear-gradient(145deg, #F5EDE4 0%, #E9D9CA 54%, #E2CFC0 100%)'
+            : 'radial-gradient(ellipse 68% 60% at 15% 88%, rgba(102, 56, 18, 0.54) 0%, transparent 62%), radial-gradient(ellipse 65% 58% at 85% 16%, rgba(34, 64, 22, 0.56) 0%, transparent 64%), linear-gradient(145deg, #091007 0%, #14120c 52%, #070604 100%)',
         }}
       />
       <div
-        className="fixed top-[18%] left-[24%] w-[420px] h-[260px] rounded-full blur-[140px] pointer-events-none opacity-45"
-        style={{ background: 'rgba(232, 138, 46, 0.24)' }}
+        className={`fixed top-[18%] left-[24%] w-[420px] h-[260px] rounded-full blur-[140px] pointer-events-none ${
+          isLight ? 'opacity-28' : 'opacity-45'
+        }`}
+        style={{ background: isLight ? 'rgba(244, 114, 30, 0.24)' : 'rgba(232, 138, 46, 0.24)' }}
       />
       <div
-        className="fixed bottom-[12%] right-[14%] w-[460px] h-[280px] rounded-full blur-[150px] pointer-events-none opacity-45"
-        style={{ background: 'rgba(111, 179, 76, 0.22)' }}
+        className={`fixed bottom-[12%] right-[14%] w-[460px] h-[280px] rounded-full blur-[150px] pointer-events-none ${
+          isLight ? 'opacity-26' : 'opacity-45'
+        }`}
+        style={{ background: isLight ? 'rgba(77, 96, 128, 0.26)' : 'rgba(111, 179, 76, 0.22)' }}
       />
 
       {/* Top Floating Glass Bar (V57 3-Zone Header) */}
@@ -712,9 +721,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
             </button>
 
             <div className="flex items-center gap-2 pl-1">
-              <span className="text-sm sm:text-base font-bold tracking-tight text-white">
-                MOI <span className="text-[#ef9c44] font-normal">HRD</span>
-              </span>
+              <MoiBrandMark suffix="HRD" size="sm" />
               <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#6fb34c]/20 border border-[#6fb34c]/35 text-[10px] font-semibold text-[#a7e883]">
                 <FiShield size={10} /> Admin
               </span>
@@ -724,7 +731,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
           {/* Center: V57 Floating Horizontal Pill Switcher */}
           <nav
             aria-label="Navigasi cepat tab HRD"
-            style={GLASS_CAPSULE_STYLE}
+            style={getGlassCapsuleStyle(isLight)}
             className="hidden xl:flex items-center gap-1 p-1 rounded-full border border-white/18"
           >
             {TOP_PILLS.map((pill) => {
@@ -742,17 +749,20 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                     <motion.span
                       layoutId="hrdTopPillActive"
                       transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="absolute inset-0 rounded-full bg-white shadow-sm"
+                      className="hrd-active-pill absolute inset-0 rounded-full bg-white shadow-sm"
                     />
                   )}
-                  <span className="relative z-10">{pill.label}</span>
+                  <span className={`relative z-10 ${isActive ? 'hrd-active-label' : ''}`}>
+                    {pill.label}
+                  </span>
                 </button>
               );
             })}
           </nav>
 
-          {/* Right: Notification Bell, Portal Preview, User, Sign Out */}
+          {/* Right: Theme Switch, Notification Bell, Portal Preview, User, Sign Out */}
           <div className="flex items-center gap-2">
+            <ThemeSwitch size="sm" />
             <button
               type="button"
               onClick={() => handleSelectTab('applicants')}
