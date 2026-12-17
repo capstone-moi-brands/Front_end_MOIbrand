@@ -142,6 +142,47 @@ export const jobsApi = {
     }),
 };
 
+/* ------------------------------------------------------------------ */
+/* Pemetaan status lamaran: label UI (Bahasa Indonesia) ↔ enum backend  */
+/* ------------------------------------------------------------------ */
+// Backend menyimpan tahap seleksi sebagai enum huruf besar, sedangkan UI
+// menampilkan label Bahasa Indonesia. Pemetaan dua arah di bawah memastikan
+// status yang dikirim ke backend sesuai kontrak, sekaligus label yang tampil
+// di HRD & Portal Pelamar tetap ramah pengguna.
+export const APPLICATION_STATUS_TO_API_ENUM = {
+  Masuk: "PENDING",
+  Screening: "SCREENED",
+  Wawancara: "INTERVIEW",
+  Diterima: "ACCEPTED",
+  Ditolak: "REJECTED",
+};
+
+export const API_ENUM_TO_APPLICATION_STATUS = {
+  PENDING: "Masuk",
+  SCREENED: "Screening",
+  INTERVIEW: "Wawancara",
+  ACCEPTED: "Diterima",
+  REJECTED: "Ditolak",
+};
+
+// Ubah label status UI menjadi enum yang dipahami backend (mis. "Diterima" → "ACCEPTED").
+// Bila pemanggil sudah mengirim enum langsung, nilai enum tersebut diteruskan apa adanya.
+export function statusLabelToApiEnum(label) {
+  const key = String(label ?? "").trim();
+  if (!key) return "";
+  if (APPLICATION_STATUS_TO_API_ENUM[key]) return APPLICATION_STATUS_TO_API_ENUM[key];
+  return API_ENUM_TO_APPLICATION_STATUS[key.toUpperCase()] ? key.toUpperCase() : key;
+}
+
+// Ubah nilai status dari backend (enum atau label) menjadi label Bahasa Indonesia.
+// Nilai yang tidak dikenali dikembalikan apa adanya agar tidak menyesatkan UI.
+export function toApplicationStatusLabel(value) {
+  const raw = String(value ?? "").trim();
+  if (!raw) return "";
+  if (APPLICATION_STATUS_TO_API_ENUM[raw]) return raw;
+  return API_ENUM_TO_APPLICATION_STATUS[raw.toUpperCase()] || raw;
+}
+
 export const applicationsApi = {
   getAll: () => apiRequest("/api/applications"),
   getMy: () => apiRequest("/api/applications/my"),
@@ -150,6 +191,23 @@ export const applicationsApi = {
     apiRequest("/api/applications", {
       method: "POST",
       body: formData,
+    }),
+  // Simpan perubahan tahap seleksi ke database (bukan hanya state lokal). Label UI
+  // dipetakan ke enum backend (mis. "Diterima" → "ACCEPTED") lalu dikirim pada
+  // field `status` agar kontrak backend tetap terpenuhi.
+  updateStatus: (id, statusLabel) => {
+    const status = statusLabelToApiEnum(statusLabel);
+    return apiRequest(`/api/applications/${encodeURIComponent(id)}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
+    });
+  },
+  // Simpan pesan/catatan HRD terbaru untuk pelamar. Pesan ini tampil di Portal
+  // Pelamar (field `hrdNote`) setelah data terbaru diambil dari backend.
+  updateHrdNote: (id, note) =>
+    apiRequest(`/api/applications/${encodeURIComponent(id)}/note`, {
+      method: "PATCH",
+      body: JSON.stringify({ hrdNote: String(note ?? "").trim() }),
     }),
 };
 
@@ -777,8 +835,32 @@ export function normalizeApplication(raw) {
     expectedSalary: firstDefined(raw.expectedSalary, raw.expected_salary, ""),
     qualification: firstDefined(raw.qualification, raw.education, ""),
     screeningResult: screeningResult || null,
-    status: firstDefined(raw.status, "Masuk"),
-    hrdNote: firstDefined(raw.hrdNote, raw.hrd_note, raw.note, ""),
+    // Status tahap seleksi: enum backend (mis. ACCEPTED/REJECTED/INTERVIEW/SCREENED/
+    // PENDING) dipetakan menjadi label Bahasa Indonesia, dan field alternatif
+    // `stage`/`hrStatus` ikut dibaca bila backend memakainya.
+    status:
+      toApplicationStatusLabel(
+        firstDefined(raw.status, raw.stage, raw.hrStatus, raw.hr_status, "Masuk")
+      ) || "Masuk",
+    // Pesan/catatan terbaru dari HRD yang tampil di Portal Pelamar.
+    hrdNote: firstDefined(
+      raw.hrdNote,
+      raw.hrd_note,
+      raw.hrNote,
+      raw.hr_note,
+      raw.hrdMessage,
+      raw.hrd_message,
+      raw.note,
+      ""
+    ),
+    // Waktu pesan/status HRD terakhir dikirim (label jam lokal dari backend).
+    hrdUpdatedAt: firstDefined(
+      raw.hrdUpdatedAt,
+      raw.hrd_updated_at,
+      raw.hrUpdatedAt,
+      raw.hr_updated_at,
+      ""
+    ),
     submittedAt: firstDefined(
       raw.submittedAt,
       raw.submitted_at,

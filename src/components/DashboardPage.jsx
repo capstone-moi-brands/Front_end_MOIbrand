@@ -12,6 +12,7 @@ import {
   FiLogOut,
   FiMapPin,
   FiMessageSquare,
+  FiRefreshCw,
   FiUser,
   FiUsers,
   FiX,
@@ -23,6 +24,7 @@ import {
   loadHrdNotifications,
   subscribeRecruitmentSync,
 } from '../data/jobs';
+import { toApplicationStatusLabel } from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { useJobs } from '../context/JobsContext';
 
@@ -33,6 +35,13 @@ const STATUS_BADGE = {
   Diterima: 'bg-[#6fb34c]/25 text-[#a7e883] border-[#6fb34c]/45',
   Ditolak: 'bg-rose-500/20 text-rose-200 border-rose-400/35',
 };
+
+// Label status pelamar: enum backend (mis. ACCEPTED/REJECTED) dipetakan ke label
+// Bahasa Indonesia; nilai yang tak dikenali dikembalikan apa adanya dengan
+// fallback "Masuk" agar badge selalu tampil konsisten.
+function statusLabel(status) {
+  return toApplicationStatusLabel(status) || 'Masuk';
+}
 
 function getCircularOffset(index, activeIndex, total) {
   let diff = index - activeIndex;
@@ -45,7 +54,7 @@ function DashboardPage() {
   const navigate = useNavigate();
   const { user, signOut } = useAuth();
   // Data lowongan & lamaran dibagikan lewat JobsContext (dipakai juga oleh rute detail/lamaran).
-  const { vacancies, myApplications, appliedJobIds, loading, error } = useJobs();
+  const { vacancies, myApplications, appliedJobIds, loading, error, refresh } = useJobs();
 
   const [hrdNotifications, setHrdNotifications] = useState(() => loadHrdNotifications());
   const [activeIndex, setActiveIndex] = useState(0);
@@ -259,6 +268,9 @@ function DashboardPage() {
               setInfoDrawerOpen((prev) => !prev);
               setLiveToast(null);
               setSeenNotifCount(relevantNotifications.length);
+              // Selalu ambil status & pesan terbaru langsung dari API backend saat
+              // panel dibuka (bukan hanya dari cache/localStorage yang mungkin basi).
+              refresh();
             }}
             className="relative btn-glass inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer"
           >
@@ -334,14 +346,25 @@ function DashboardPage() {
                 <FiBell size={14} className="text-[#ef9c44]" />
                 <h3 className="text-sm font-semibold text-white">Info Real-Time dari HRD</h3>
               </div>
-              <button
-                type="button"
-                onClick={() => setInfoDrawerOpen(false)}
-                className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/75 cursor-pointer"
-                aria-label="Tutup panel info"
-              >
-                <FiX size={13} />
-              </button>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => refresh()}
+                  title="Muat ulang status & pesan terbaru dari server"
+                  className="inline-flex items-center gap-1 px-2.5 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.15] text-[10.5px] font-medium text-white/80 cursor-pointer"
+                >
+                  <FiRefreshCw size={12} />
+                  Muat Ulang
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setInfoDrawerOpen(false)}
+                  className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-white/[0.15] flex items-center justify-center text-white/75 cursor-pointer"
+                  aria-label="Tutup panel info"
+                >
+                  <FiX size={13} />
+                </button>
+              </div>
             </div>
 
             {/* Status Lamaran Milik Akun Ini */}
@@ -368,10 +391,10 @@ function DashboardPage() {
                       </div>
                       <span
                         className={`px-2.5 py-0.5 rounded-full text-[10px] font-semibold border shrink-0 ${
-                          STATUS_BADGE[app.status] || STATUS_BADGE.Masuk
+                          STATUS_BADGE[statusLabel(app.status)] || STATUS_BADGE.Masuk
                         }`}
                       >
-                        {app.status}
+                        {statusLabel(app.status)}
                       </span>
                     </div>
                     {app.hrdNote && (

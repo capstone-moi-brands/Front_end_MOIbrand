@@ -84,13 +84,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   const [aiScreeningAgreed, setAiScreeningAgreed] = useState(false);
   const [showAiProcessModal, setShowAiProcessModal] = useState(false);
   const resumeInputRef = useRef(null);
-  const coverInputRef = useRef(null);
   // Tanpa nama file default: CV dianggap terlampir hanya bila File PDF asli benar-benar dipilih.
   const [resumeFileName, setResumeFileName] = useState('');
   const [resumeFile, setResumeFile] = useState(null);
-  const [coverOption, setCoverOption] = useState('write');
-  const [coverFileName, setCoverFileName] = useState('');
-  const [coverFile, setCoverFile] = useState(null);
+  // Surat lamaran kini hanya satu metode: ditulis manual pada textarea (tanpa opsi unggah
+  // berkas lagi), sehingga tidak ada state file/opsi unggah yang perlu disimpan.
   const [coverText, setCoverText] = useState('');
 
   // Step 2: Jawab pertanyaan perusahaan MOI brand
@@ -133,15 +131,13 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
   // Step 4: Review & Submit
   const [agreed, setAgreed] = useState(true);
 
-  // Validasi panjang surat lamaran (hanya berlaku untuk opsi "Tulis surat lamaran").
+  // Validasi panjang surat lamaran (hanya membaca hasil trim() dari satu input manual).
   const coverTextLength = coverText.trim().length;
   const isCoverTextTooShort = coverTextLength < COVER_TEXT_MIN;
   const isCoverTextTooLong = coverTextLength > COVER_TEXT_MAX;
   const isCoverTextValid = !isCoverTextTooShort && !isCoverTextTooLong;
-  // Tombol "Lanjut" terkunci bila metode surat lamaran belum valid: berkas belum
-  // dipilih (opsi unggah) atau panjang teks di luar rentang (opsi tulis).
-  const coverBlocksNext =
-    coverOption === 'upload' ? !(coverFile instanceof File) : !isCoverTextValid;
+  // Tombol "Lanjut" terkunci bila panjang teks surat lamaran di luar rentang valid.
+  const coverBlocksNext = !isCoverTextValid;
   // Resumé wajib: tombol "Lanjut" terkunci sampai berkas PDF benar-benar diunggah.
   const resumeBlocksNext = !(resumeFile instanceof File);
   // Warna penghitung: merah (tidak valid), kuning (mendekati batas maksimal), hijau (valid).
@@ -260,41 +256,6 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
     if (resumeInputRef.current) resumeInputRef.current.value = '';
   };
 
-  // Surat lamaran: metode unggah / tulis (salah satu wajib terisi valid).
-  const openCoverPicker = () => {
-    setCoverOption('upload');
-    coverInputRef.current?.click();
-  };
-
-  const handleCoverFileChange = (event) => {
-    const file = event.target.files?.[0];
-    if (!(file instanceof File)) return;
-    const isAllowed = /\.(pdf|doc|docx)$/i.test(file.name);
-    if (!isAllowed) {
-      setStepErrors((prev) => ({
-        ...prev,
-        cover: 'File surat lamaran harus berformat .pdf, .doc, atau .docx.',
-      }));
-      if (coverInputRef.current) coverInputRef.current.value = '';
-      return;
-    }
-    if (file.size > 5 * 1024 * 1024) {
-      setStepErrors((prev) => ({ ...prev, cover: 'Ukuran file surat lamaran maksimal 5 MB.' }));
-      if (coverInputRef.current) coverInputRef.current.value = '';
-      return;
-    }
-    setCoverFile(file);
-    setCoverFileName(file.name);
-    setCoverOption('upload');
-    setStepErrors((prev) => ({ ...prev, cover: '' }));
-  };
-
-  const handleRemoveCover = () => {
-    setCoverFileName('');
-    setCoverFile(null);
-    if (coverInputRef.current) coverInputRef.current.value = '';
-  };
-
   const validateStep = (targetStep) => {
     const errors = {};
 
@@ -313,19 +274,11 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
         errors.resume =
           'Unggah berkas Resumé (PDF) terlebih dahulu — dokumen ini wajib dilampirkan.';
       }
-      if (coverOption === 'upload') {
-        // Opsi "Unggah surat lamaran": berkas (.pdf/.doc/.docx) wajib dipilih.
-        if (!(coverFile instanceof File)) {
-          errors.cover =
-            'Unggah berkas surat lamaran (.pdf, .doc, .docx) atau pilih opsi "Tulis surat lamaran".';
-        }
-      } else {
-        // Opsi "Tulis surat lamaran": wajib 200–600 karakter.
-        if (isCoverTextTooShort) {
-          errors.cover = `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`;
-        } else if (isCoverTextTooLong) {
-          errors.cover = `Surat lamaran maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`;
-        }
+      // Surat lamaran ditulis manual: wajib 200–600 karakter (dibaca dari hasil trim()).
+      if (isCoverTextTooShort) {
+        errors.cover = `Surat Lamaran / Cover Letter minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`;
+      } else if (isCoverTextTooLong) {
+        errors.cover = `Surat Lamaran / Cover Letter maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`;
       }
     }
 
@@ -429,15 +382,14 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
       formData.append('questionnaireAnswers', JSON.stringify(questionnaireAnswers));
       formData.append('status', 'Masuk');
       if (willingness.length) formData.append('willingness', willingness.join(', '));
-      // Hanya kirim surat lamaran sesuai metode yang aktif agar data tidak bertabrakan.
-      if (coverOption === 'write' && coverText.trim()) formData.append('coverLetter', coverText.trim());
+      // Surat lamaran dikirim sebagai string teks hasil trim() pada field `coverLetter`.
+      formData.append('coverLetter', coverText.trim());
       // Kontrak backend: router memakai uploadCV.single('cv') sehingga file PDF wajib
       // dikirim pada field "cv" sebagai objek File asli (bukan teks nama file).
       if (resumeFile instanceof File) formData.append('cv', resumeFile);
       // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
       const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
       if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
-      if (coverOption === 'upload' && coverFile instanceof File) formData.append('coverLetterFile', coverFile);
 
       await applicationsApi.create(formData);
     } catch (err) {
@@ -796,7 +748,7 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
               )}
             </div>
 
-            {/* Surat Lamaran */}
+            {/* Surat Lamaran / Cover Letter — satu input manual (textarea) */}
             <div
               className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-3 ${
                 stepErrors.cover ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
@@ -804,151 +756,51 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
             >
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-base font-semibold text-slate-900">
-                  Surat lamaran <span className="text-red-600">*</span>
+                  Surat Lamaran / Cover Letter <span className="text-red-600">*</span>
                 </h3>
                 <span className="text-[11px] font-medium text-slate-500 text-right">
-                  {coverOption === 'upload'
-                    ? coverFileName || 'Belum ada file'
-                    : coverText.trim()
-                      ? 'Ditulis langsung'
-                      : 'Belum diisi'}
+                  {coverText.trim() ? 'Ditulis langsung' : 'Belum diisi'}
                 </span>
-                <input
-                  ref={coverInputRef}
-                  type="file"
-                  accept=".pdf,.doc,.docx"
-                  onChange={handleCoverFileChange}
-                  className="hidden"
-                />
               </div>
 
-              {/* Opsi 1: Unggah surat lamaran */}
-              <div
-                className={`rounded-xl border transition-colors ${coverOption === 'upload'
-                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                  : 'border-slate-200'
-                  }`}
-              >
-                <label className="flex items-start gap-3 p-3.5 cursor-pointer">
-                    <input
-                    type="radio"
-                    name="cover"
-                    checked={coverOption === 'upload'}
-                    onChange={() => {
-                      setCoverOption('upload');
-                      setStepErrors((prev) => ({ ...prev, cover: '' }));
-                    }}
-                    className="mt-0.5 accent-[#0b2a6f]"
-                  />
-                  <span className="flex-1 min-w-0">
-                    <span className="block text-xs sm:text-sm font-medium text-slate-900">
-                      Unggah surat lamaran
-                    </span>
-                    <span className="block text-[11px] text-slate-500 mt-0.5">
-                      Lampirkan berkas surat lamaran (.pdf, .doc, .docx).
-                    </span>
+              <p className="text-[11px] text-slate-500">
+                Tulis surat lamaranmu langsung pada kolom di bawah ini (wajib {COVER_TEXT_MIN}–
+                {COVER_TEXT_MAX} karakter).
+              </p>
+
+              <textarea
+                rows={6}
+                value={coverText}
+                onChange={(e) => {
+                  setCoverText(e.target.value);
+                  const length = e.target.value.trim().length;
+                  // Pesan error langsung hilang real-time begitu panjang teks masuk rentang valid.
+                  if (length >= COVER_TEXT_MIN && length <= COVER_TEXT_MAX) {
+                    setStepErrors((prev) => (prev.cover ? { ...prev, cover: '' } : prev));
+                  }
+                }}
+                placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
+                className={`w-full p-3 rounded-lg bg-slate-50 border text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none ${
+                  isCoverTextValid
+                    ? 'border-slate-300 focus:border-[#0b2a6f]'
+                    : 'border-rose-300 focus:border-rose-500'
+                }`}
+              />
+
+              {/* Penghitung karakter real-time dengan indikator warna */}
+              <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+                <span className={`text-[11px] font-medium ${coverCounterClass}`}>
+                  {coverTextLength} / {COVER_TEXT_MAX} karakter
+                  {isCoverTextTooShort && ` — minimal ${COVER_TEXT_MIN} karakter`}
+                  {isCoverTextTooLong && ` — melebihi batas maksimal ${COVER_TEXT_MAX} karakter`}
+                  {isCoverTextValid && ' — surat lamaran valid'}
+                </span>
+                {!isCoverTextValid && (
+                  <span className="text-[11px] font-medium text-rose-600">
+                    {isCoverTextTooShort
+                      ? `Kurang ${COVER_TEXT_MIN - coverTextLength} karakter`
+                      : `Lebih ${coverTextLength - COVER_TEXT_MAX} karakter`}
                   </span>
-                </label>
-
-                {coverOption === 'upload' && (
-                  <div className="mx-3.5 mb-3.5 p-3 rounded-lg bg-slate-50 border border-slate-200">
-                    {coverFileName ? (
-                      <div className="flex items-center gap-2">
-                        <FiFileText size={15} className="text-[#0b2a6f] shrink-0" />
-                        <span className="flex-1 min-w-0 text-xs font-medium text-slate-900 truncate">
-                          {coverFileName}
-                        </span>
-                        <button
-                          type="button"
-                          onClick={openCoverPicker}
-                          className="px-2.5 py-1 rounded-md bg-white border border-slate-300 text-[11px] font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                        >
-                          Ganti
-                        </button>
-                        <button
-                          type="button"
-                          onClick={handleRemoveCover}
-                          title="Hapus file"
-                          aria-label="Hapus file surat lamaran"
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer shrink-0"
-                        >
-                          <FiX size={16} />
-                        </button>
-                      </div>
-                    ) : (
-                      <div className="flex flex-col sm:flex-row sm:items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={openCoverPicker}
-                          className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs font-semibold text-[#0b2a6f] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
-                        >
-                          <FiUpload size={13} /> Pilih file surat lamaran
-                        </button>
-                        <span className="text-[11px] text-slate-500">Belum ada file dipilih.</span>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              {/* Opsi 2: Tulis surat lamaran */}
-              <div
-                className={`rounded-xl border transition-colors ${coverOption === 'write'
-                  ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                  : 'border-slate-200'
-                  }`}
-              >
-                <label className="flex items-center gap-3 p-3.5 cursor-pointer">
-                  <input
-                    type="radio"
-                    name="cover"
-                    checked={coverOption === 'write'}
-                    onChange={() => {
-                      setCoverOption('write');
-                      setStepErrors((prev) => ({ ...prev, cover: '' }));
-                    }}
-                    className="accent-[#0b2a6f]"
-                  />
-                  <span className="text-xs sm:text-sm font-medium text-slate-900">Tulis surat lamaran</span>
-                </label>
-                {coverOption === 'write' && (
-                  <div className="px-3.5 pb-3.5">
-                    <textarea
-                      rows={6}
-                      value={coverText}
-                      onChange={(e) => {
-                        setCoverText(e.target.value);
-                        const length = e.target.value.trim().length;
-                        if (length >= COVER_TEXT_MIN && length <= COVER_TEXT_MAX) {
-                          setStepErrors((prev) => ({ ...prev, cover: '' }));
-                        }
-                      }}
-                      placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
-                      className={`w-full p-3 rounded-lg bg-slate-50 border text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none ${
-                        isCoverTextValid
-                          ? 'border-slate-300 focus:border-[#0b2a6f]'
-                          : 'border-rose-300 focus:border-rose-500'
-                      }`}
-                    />
-
-                    {/* Penghitung karakter real-time dengan indikator warna */}
-                    <div className="mt-1.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
-                      <span className={`text-[11px] font-medium ${coverCounterClass}`}>
-                        {coverTextLength} / {COVER_TEXT_MAX} karakter
-                        {isCoverTextTooShort && ` — minimal ${COVER_TEXT_MIN} karakter`}
-                        {isCoverTextTooLong &&
-                          ` — melebihi batas maksimal ${COVER_TEXT_MAX} karakter`}
-                        {isCoverTextValid && ' — surat lamaran valid'}
-                      </span>
-                      {!isCoverTextValid && (
-                        <span className="text-[11px] font-medium text-rose-600">
-                          {isCoverTextTooShort
-                            ? `Kurang ${COVER_TEXT_MIN - coverTextLength} karakter`
-                            : `Lebih ${coverTextLength - COVER_TEXT_MAX} karakter`}
-                        </span>
-                      )}
-                    </div>
-                  </div>
                 )}
               </div>
 
@@ -985,11 +837,9 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
               )}
               {coverBlocksNext && (
                 <p role="alert" className="text-xs font-medium text-rose-600 text-right">
-                  {coverOption === 'upload'
-                    ? 'Unggah berkas surat lamaran (.pdf, .doc, .docx) terlebih dahulu.'
-                    : isCoverTextTooShort
-                      ? `Surat lamaran minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
-                      : `Surat lamaran maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
+                  {isCoverTextTooShort
+                    ? `Surat Lamaran / Cover Letter minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`
+                    : `Surat Lamaran / Cover Letter maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`}
                 </p>
               )}
               <button
@@ -1571,14 +1421,8 @@ function JobApplyPage({ job, user, alreadyApplied = false, onBackToDetail, onFin
                     Resumé: {resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Belum ada file dipilih'}
                   </p>
                   <p className="text-slate-700">
-                    Surat lamaran:{' '}
-                    {coverOption === 'upload'
-                      ? coverFile instanceof File
-                        ? coverFileName || coverFile.name
-                        : 'Belum ada file dipilih'
-                      : coverText.trim()
-                        ? 'Ditulis langsung'
-                        : 'Belum diisi'}
+                    Surat Lamaran / Cover Letter:{' '}
+                    {coverText.trim() ? 'Ditulis langsung' : 'Belum diisi'}
                   </p>
                 </div>
                 <button
