@@ -106,6 +106,15 @@ html[data-theme='light'] :is(.bg-\[\#11150d\], .bg-\[\#14170f\], .bg-\[\#151810\
   background-color: #FDF9F4;
 }
 
+html[data-theme='light'] input[type='date'] {
+  color-scheme: light;
+  accent-color: #F4721E;
+}
+
+html[data-theme='light'] input[type='date']::-webkit-calendar-picker-indicator:hover {
+  background-color: rgba(77, 96, 128, 0.12);
+}
+
 /* Frosted Cream-White cards & Slate-Blue-tinted wells */
 html[data-theme='light'] :is(.bg-white\/\[0\.03\], .bg-white\/\[0\.035\], .bg-white\/\[0\.04\], .bg-white\/\[0\.05\]) {
   background-color: rgba(253, 249, 244, 0.86);

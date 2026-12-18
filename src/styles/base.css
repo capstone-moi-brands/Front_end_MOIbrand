@@ -77,3 +77,17 @@ html[data-theme='light'] input:-webkit-autofill:active {
   background: #6e4926;
 }
 
+/* Native date input indicator styling */
+input[type='date']::-webkit-calendar-picker-indicator {
+  cursor: pointer;
+  border-radius: 6px;
+  padding: 2px;
+  opacity: 0.78;
+  transition: opacity 0.15s ease, background-color 0.15s ease;
+}
+
+input[type='date']::-webkit-calendar-picker-indicator:hover {
+  opacity: 1;
+  background-color: rgba(255, 255, 255, 0.1);
+}
+
