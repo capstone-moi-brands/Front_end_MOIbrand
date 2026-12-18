@@ -1,5 +1,7 @@
-﻿import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
+import { useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import { FiSave, FiX } from "react-icons/fi";
 import {
   BRAND_OPTIONS,
@@ -9,6 +11,7 @@ import {
 } from "../../data/jobs";
 import { V57_EASE, getGlassCardStyle } from "./hrdTheme";
 import { useTheme } from "../../context/ThemeContext";
+import { vacancySchema } from "../../schemas/hrdSchema";
 
 const DESCRIPTION_PLACEHOLDER =
   "Contoh:\nMenjalankan standar operasional MOI Fresh secara konsisten.\nMenjaga kualitas produk dan pelayanan pelanggan.";
@@ -75,67 +78,34 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
     ...readDraft(draftKey),
   }));
 
-  const [roleTitle, setRoleTitle] = useState(init.roleTitle);
-  const [brandName, setBrandName] = useState(init.brandName);
-  const [department, setDepartment] = useState(init.department);
-  const [workType, setWorkType] = useState(init.workType);
-  const [address, setAddress] = useState(init.address);
-  const [priority, setPriority] = useState(init.priority);
-  const [totalSlot, setTotalSlot] = useState(init.totalSlot);
-  const [filledSlot, setFilledSlot] = useState(init.filledSlot);
-  const [openDateISO, setOpenDateISO] = useState(init.openDateISO);
-  const [deadlineISO, setDeadlineISO] = useState(init.deadlineISO);
-  const [autoCloseByDeadline, setAutoCloseByDeadline] = useState(
-    init.autoCloseByDeadline,
-  );
-  const [isOpen, setIsOpen] = useState(init.isOpen);
-  const [descriptionText, setDescriptionText] = useState(init.descriptionText);
-  const [specText, setSpecText] = useState(init.specText);
+  const {
+    register,
+    handleSubmit,
+    control,
+    setValue,
+    setError,
+    clearErrors,
+    formState: { errors, isSubmitting },
+  } = useForm({
+    resolver: zodResolver(vacancySchema),
+    defaultValues: init,
+  });
+
+  const watchedValues = useWatch({ control });
+  const brandName = watchedValues?.brandName || "";
+  const department = watchedValues?.department || "";
+  const totalSlot = watchedValues?.totalSlot;
+  const filledSlot = watchedValues?.filledSlot;
 
   // Simpan otomatis setiap perubahan agar tidak hilang saat modal ditutup.
   useEffect(() => {
+    if (!watchedValues) return;
     try {
-      localStorage.setItem(
-        draftKey,
-        JSON.stringify({
-          roleTitle,
-          brandName,
-          department,
-          workType,
-          address,
-          priority,
-          totalSlot,
-          filledSlot,
-          openDateISO,
-          deadlineISO,
-          autoCloseByDeadline,
-          isOpen,
-          descriptionText,
-          specText,
-        }),
-      );
+      localStorage.setItem(draftKey, JSON.stringify(watchedValues));
     } catch {
       /* storage penuh / diblokir: abaikan */
     }
-  }, [
-    draftKey,
-    roleTitle,
-    brandName,
-    department,
-    workType,
-    address,
-    priority,
-    totalSlot,
-    filledSlot,
-    openDateISO,
-    deadlineISO,
-    autoCloseByDeadline,
-    isOpen,
-    descriptionText,
-    specText,
-  ]);
-  const [error, setError] = useState("");
-  const [saving, setSaving] = useState(false);
+  }, [watchedValues, draftKey]);
 
   // Sertakan brand/departemen asli yang belum ada di daftar opsi agar mode edit
   // menampilkan data lowongan apa adanya, bukan kosong / pilihan default.
@@ -162,72 +132,46 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
     Math.max(0, Number(filledSlot) || 0),
   );
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    if (saving) return;
+  const onSubmitVacancy = async (values) => {
+    if (isSubmitting) return;
+    clearErrors("root");
 
-    const jobDescription = descriptionText
+    const jobDescription = values.descriptionText
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
-    const specifications = specText
+    const specifications = values.specText
       .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
 
-    if (!roleTitle.trim()) {
-      setError("Nama posisi wajib diisi.");
-      return;
-    }
-    if (!brandName) {
-      setError("Pilih Brand / Unit terlebih dahulu.");
-      return;
-    }
-    if (!department.trim()) {
-      setError("Pilih Divisi / Departemen terlebih dahulu.");
-      return;
-    }
-    if (parsedTotalSlot < 1) {
-      setError("Kuota dibuka minimal 1 posisi.");
-      return;
-    }
-    if (jobDescription.length === 0) {
-      setError("Deskripsi tugas wajib diisi (minimal 1 poin).");
-      return;
-    }
-    if (specifications.length === 0) {
-      setError("Kualifikasi wajib diisi (minimal 1 poin).");
-      return;
-    }
-    setError("");
-
-    const safeTotal = Math.max(1, parsedTotalSlot);
+    const safeTotal = Math.max(1, values.totalSlot);
     const safeFilled = Math.min(
       safeTotal,
-      Math.max(0, Number(filledSlot) || 0),
+      Math.max(0, Number(values.filledSlot) || 0),
     );
-    const brandMeta = getBrandMeta(brandName);
+    const brandMeta = getBrandMeta(values.brandName);
 
     const nextJob = syncVacancyFields({
       ...(initialJob || {}),
       id: initialJob?.id,
-      name: brandName,
-      roleTitle: roleTitle.trim(),
+      name: values.brandName,
+      roleTitle: values.roleTitle,
       logo: brandMeta.logo,
       accent: brandMeta.accent,
       borderGlow: brandMeta.borderGlow,
       company: initialJob?.company || "PT Tangga Hijau Kreasi",
-      department: department.trim(),
-      workType: workType.trim(),
-      address: address.trim(),
-      priority: priority || "new",
+      department: values.department,
+      workType: values.workType,
+      address: values.address,
+      priority: values.priority || "new",
       totalSlot: safeTotal,
       filledSlot: safeFilled,
       remainingSlot: Math.max(0, safeTotal - safeFilled),
-      openDateISO,
-      deadlineISO,
-      autoCloseByDeadline,
-      isOpen: safeFilled >= safeTotal ? false : isOpen,
+      openDateISO: values.openDateISO,
+      deadlineISO: values.deadlineISO,
+      autoCloseByDeadline: values.autoCloseByDeadline,
+      isOpen: safeFilled >= safeTotal ? false : values.isOpen,
       postedAt: initialJob?.postedAt || "Baru ditambahkan HRD",
       applicantNote:
         safeFilled >= safeTotal
@@ -251,19 +195,17 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       companySize: initialJob?.companySize || "50–200 karyawan",
     });
 
-    setSaving(true);
     try {
       // Tambah lowongan memanggil POST /api/jobs di parent. Bila server menolak,
       // error ditampilkan di modal ini dan modal tetap terbuka.
       await onSave(nextJob, isEditing);
       localStorage.removeItem(draftKey);
     } catch (saveError) {
-      setError(
-        saveError?.message ||
+      setError("root", {
+        message:
+          saveError?.message ||
           "Gagal mempublikasikan lowongan ke server. Silakan coba lagi.",
-      );
-    } finally {
-      setSaving(false);
+      });
     }
   };
 
@@ -305,7 +247,8 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
         </div>
 
         <form
-          onSubmit={handleSubmit}
+          noValidate
+          onSubmit={handleSubmit(onSubmitVacancy)}
           autoComplete="off"
           className="space-y-4 pt-4"
         >
@@ -317,11 +260,16 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <input
                 type="text"
                 autoComplete="off"
-                value={roleTitle}
-                onChange={(e) => setRoleTitle(e.target.value)}
+                aria-invalid={Boolean(errors.roleTitle)}
+                {...register("roleTitle")}
                 placeholder="Contoh: Outlet Crew — Kasir & Beverage"
                 className="w-full px-3.5 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs sm:text-sm text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
+              {errors.roleTitle && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.roleTitle.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -330,8 +278,8 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               </label>
               <select
                 autoComplete="off"
-                value={brandName}
-                onChange={(e) => setBrandName(e.target.value)}
+                aria-invalid={Boolean(errors.brandName)}
+                {...register("brandName")}
                 className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
               >
                 <option value="">-- Pilih Brand / Unit --</option>
@@ -341,6 +289,11 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                   </option>
                 ))}
               </select>
+              {errors.brandName && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.brandName.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -349,8 +302,8 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               </label>
               <select
                 autoComplete="off"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
+                aria-invalid={Boolean(errors.department)}
+                {...register("department")}
                 className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
               >
                 <option value="">-- Pilih Divisi / Departemen --</option>
@@ -360,6 +313,11 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                   </option>
                 ))}
               </select>
+              {errors.department && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.department.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -371,21 +329,33 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                 autoComplete="off"
                 min={1}
                 max={99}
-                value={totalSlot}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  if (raw === "") {
-                    setTotalSlot("");
-                    return;
-                  }
-                  const nextTotal = Math.max(1, Math.min(99, Number(raw) || 1));
-                  setTotalSlot(String(nextTotal));
-                  if (parsedFilledSlot > nextTotal)
-                    setFilledSlot(String(nextTotal));
-                }}
+                aria-invalid={Boolean(errors.totalSlot)}
+                {...register("totalSlot", {
+                  onChange: (e) => {
+                    const raw = e.target.value;
+                    if (raw === "") return;
+                    const nextTotal = Math.max(
+                      1,
+                      Math.min(99, Number(raw) || 1),
+                    );
+                    if (String(nextTotal) !== raw) {
+                      setValue("totalSlot", String(nextTotal), {
+                        shouldValidate: true,
+                      });
+                    }
+                    if (parsedFilledSlot > nextTotal) {
+                      setValue("filledSlot", String(nextTotal));
+                    }
+                  },
+                })}
                 placeholder="Contoh: 3"
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
+              {errors.totalSlot && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.totalSlot.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -397,23 +367,31 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                 autoComplete="off"
                 min={0}
                 max={Math.max(1, parsedTotalSlot || 99)}
-                value={filledSlot}
-                onChange={(e) => {
-                  const raw = e.target.value;
-                  if (raw === "") {
-                    setFilledSlot("");
-                    return;
-                  }
-                  const maxAllowed = Math.max(1, parsedTotalSlot || 99);
-                  const val = Math.max(
-                    0,
-                    Math.min(maxAllowed, Number(raw) || 0),
-                  );
-                  setFilledSlot(String(val));
-                }}
+                aria-invalid={Boolean(errors.filledSlot)}
+                {...register("filledSlot", {
+                  onChange: (e) => {
+                    const raw = e.target.value;
+                    if (raw === "") return;
+                    const maxAllowed = Math.max(1, parsedTotalSlot || 99);
+                    const val = Math.max(
+                      0,
+                      Math.min(maxAllowed, Number(raw) || 0),
+                    );
+                    if (String(val) !== raw) {
+                      setValue("filledSlot", String(val), {
+                        shouldValidate: true,
+                      });
+                    }
+                  },
+                })}
                 placeholder="0"
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
+              {errors.filledSlot && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.filledSlot.message}
+                </p>
+              )}
               {parsedTotalSlot > 0 && (
                 <p className="text-[10px] text-[#9be276] mt-1">
                   Sisa slot tersedia:{" "}
@@ -430,8 +408,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <input
                 type="date"
                 autoComplete="off"
-                value={openDateISO}
-                onChange={(e) => setOpenDateISO(e.target.value)}
+                {...register("openDateISO")}
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white [color-scheme:dark] focus:outline-none focus:border-[#ef9c44]"
               />
             </div>
@@ -443,8 +420,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <input
                 type="date"
                 autoComplete="off"
-                value={deadlineISO}
-                onChange={(e) => setDeadlineISO(e.target.value)}
+                {...register("deadlineISO")}
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white [color-scheme:dark] focus:outline-none focus:border-[#ef9c44]"
               />
             </div>
@@ -455,8 +431,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               </label>
               <select
                 autoComplete="off"
-                value={priority}
-                onChange={(e) => setPriority(e.target.value)}
+                {...register("priority")}
                 className="w-full px-3 py-2 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44]"
               >
                 <option value="">-- Pilih Prioritas --</option>
@@ -473,8 +448,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <input
                 type="text"
                 autoComplete="off"
-                value={workType}
-                onChange={(e) => setWorkType(e.target.value)}
+                {...register("workType")}
                 placeholder="Contoh: Full time"
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
@@ -487,8 +461,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <input
                 type="text"
                 autoComplete="off"
-                value={address}
-                onChange={(e) => setAddress(e.target.value)}
+                {...register("address")}
                 placeholder="Contoh: Jl. Gayamsari, Kec. Gayamsari, Kota Semarang, Jawa Tengah"
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
@@ -498,8 +471,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <label className="inline-flex items-center gap-2 text-xs text-white/85 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={isOpen}
-                  onChange={(e) => setIsOpen(e.target.checked)}
+                  {...register("isOpen")}
                   className="accent-[#6fb34c] w-4 h-4"
                 />
                 Tampilkan sebagai lowongan dibuka
@@ -507,8 +479,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <label className="inline-flex items-center gap-2 text-xs text-white/85 cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={autoCloseByDeadline}
-                  onChange={(e) => setAutoCloseByDeadline(e.target.checked)}
+                  {...register("autoCloseByDeadline")}
                   className="accent-[#ef9c44] w-4 h-4"
                 />
                 Tutup otomatis jika melewati tanggal tutup
@@ -522,11 +493,16 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <textarea
                 rows={3}
                 autoComplete="off"
-                value={descriptionText}
-                onChange={(e) => setDescriptionText(e.target.value)}
+                aria-invalid={Boolean(errors.descriptionText)}
+                {...register("descriptionText")}
                 placeholder={DESCRIPTION_PLACEHOLDER}
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
+              {errors.descriptionText && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.descriptionText.message}
+                </p>
+              )}
             </div>
 
             <div>
@@ -536,17 +512,25 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               <textarea
                 rows={3}
                 autoComplete="off"
-                value={specText}
-                onChange={(e) => setSpecText(e.target.value)}
+                aria-invalid={Boolean(errors.specText)}
+                {...register("specText")}
                 placeholder={SPECIFICATION_PLACEHOLDER}
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
               />
+              {errors.specText && (
+                <p role="alert" className="text-[11px] text-rose-300 mt-1">
+                  {errors.specText.message}
+                </p>
+              )}
             </div>
           </div>
 
-          {error && (
-            <p className="text-xs text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-3 py-2">
-              {error}
+          {errors.root && (
+            <p
+              role="alert"
+              className="text-xs text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-3 py-2"
+            >
+              {errors.root.message}
             </p>
           )}
 
@@ -560,15 +544,15 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
             </button>
             <button
               type="submit"
-              disabled={saving}
+              disabled={isSubmitting}
               className="btn-orange inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              {saving ? (
+              {isSubmitting ? (
                 <span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
               ) : (
                 <FiSave size={13} />
               )}
-              {saving
+              {isSubmitting
                 ? "Menyimpan…"
                 : isEditing
                   ? "Simpan Perubahan"

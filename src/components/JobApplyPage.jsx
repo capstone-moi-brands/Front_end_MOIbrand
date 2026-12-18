@@ -1,4 +1,6 @@
 import { useState, useRef, useEffect, useId } from 'react';
+import { Controller, useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import { addApplication } from '../data/jobs';
 import {
   clearApplyDraft,
@@ -11,6 +13,16 @@ import {
 } from '../data/applyDraft';
 import { applicationsApi, profileApi, extractUser, resolveUploadUrl } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
+import {
+  COVER_TEXT_MAX,
+  COVER_TEXT_MIN,
+  JOB_APPLY_STEP_FIELDS,
+  careerDraftSchema,
+  certificateInputSchema,
+  educationInputSchema,
+  jobApplySchema,
+  skillInputSchema,
+} from '../schemas/jobApplySchema';
 import ThemeSwitch from './ThemeSwitch';
 import {
   FiAlertCircle,
@@ -40,6 +52,7 @@ const STEPS = [
 
 const ALLOWED_PHOTO_TYPES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const MAX_PHOTO_BYTES = 3 * 1024 * 1024;
+const EMPTY_LIST = [];
 
 function parseJsonArray(value) {
   if (Array.isArray(value)) return value;
@@ -70,10 +83,6 @@ function normalizeCareerList(value) {
       desc: String(item.desc || '').trim(),
     }));
 }
-
-// Batas panjang teks surat lamaran untuk opsi "Tulis surat lamaran".
-const COVER_TEXT_MIN = 200;
-const COVER_TEXT_MAX = 600;
 
 const SALARY_OPTIONS = [
   'Rp 2.5 Jt',
@@ -145,52 +154,101 @@ function JobApplyPage({
   const isAlreadyApplied = blockedAlreadyApplied || Boolean(alreadyApplied);
 
   // Applicant profile & contact data (synced from signed-in account, with draft fallback)
-  const [applicantName, setApplicantName] = useState(() => {
-    if (
-      initialSnapshot.dirtyFields.includes('name') &&
-      typeof initialSnapshot.draft?.profile?.applicantName === 'string'
-    ) {
-      return initialSnapshot.draft.profile.applicantName;
-    }
-    return (user?.name || '').trim();
+  const initialApplicantName =
+    initialSnapshot.dirtyFields.includes('name') &&
+    typeof initialSnapshot.draft?.profile?.applicantName === 'string'
+      ? initialSnapshot.draft.profile.applicantName
+      : (user?.name || '').trim();
+  const initialApplicantLocation =
+    initialSnapshot.dirtyFields.includes('location') &&
+    typeof initialSnapshot.draft?.profile?.applicantLocation === 'string'
+      ? initialSnapshot.draft.profile.applicantLocation
+      : (user?.location || '').trim();
+  const initialApplicantPhone =
+    initialSnapshot.dirtyFields.includes('phone') &&
+    typeof initialSnapshot.draft?.profile?.applicantPhone === 'string'
+      ? initialSnapshot.draft.profile.applicantPhone
+      : (user?.phone || '').trim();
+  const initialFreshGrad =
+    initialSnapshot.dirtyFields.includes('freshGrad') &&
+    typeof initialSnapshot.draft?.profile?.freshGrad === 'boolean'
+      ? initialSnapshot.draft.profile.freshGrad
+      : Boolean(user?.isFreshGraduate);
+  const initialCareers = initialSnapshot.dirtyFields.includes('careers')
+    ? normalizeCareerList(initialSnapshot.draft?.profile?.careers)
+    : normalizeCareerList(user?.careerHistory);
+  const initialEducations = initialSnapshot.dirtyFields.includes('educations')
+    ? normalizeStringList(initialSnapshot.draft?.profile?.educations)
+    : normalizeStringList(user?.education);
+  const initialCertificates = initialSnapshot.dirtyFields.includes('certificates')
+    ? normalizeStringList(initialSnapshot.draft?.profile?.certificates)
+    : normalizeStringList(user?.certifications);
+  const initialSkills = initialSnapshot.dirtyFields.includes('skills')
+    ? normalizeStringList(initialSnapshot.draft?.profile?.skills)
+    : normalizeStringList(user?.skills);
+
+  const {
+    register,
+    handleSubmit: rhfHandleSubmit,
+    control,
+    setValue,
+    getValues,
+    trigger,
+    setError,
+    clearErrors,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(jobApplySchema),
+    mode: 'onTouched',
+    defaultValues: {
+      applicantName: initialApplicantName,
+      applicantLocation: initialApplicantLocation,
+      applicantPhone: initialApplicantPhone,
+      freshGrad: initialFreshGrad,
+      careers: initialCareers,
+      educations: initialEducations,
+      certificates: initialCertificates,
+      skills: initialSkills,
+      aiScreeningAgreed: Boolean(initialSnapshot.draft?.aiScreeningAgreed),
+      resumeFile: initialSnapshot.resume instanceof File ? initialSnapshot.resume : null,
+      coverText: initialSnapshot.draft?.coverText ?? '',
+      expectedSalary: initialSnapshot.draft?.expectedSalary ?? '',
+      qualification: initialSnapshot.draft?.qualification ?? '',
+      willingness: Array.isArray(initialSnapshot.draft?.willingness)
+        ? initialSnapshot.draft.willingness
+        : [],
+      agreed:
+        typeof initialSnapshot.draft?.agreed === 'boolean'
+          ? initialSnapshot.draft.agreed
+          : true,
+    },
   });
-  const [applicantLocation, setApplicantLocation] = useState(() => {
-    if (
-      initialSnapshot.dirtyFields.includes('location') &&
-      typeof initialSnapshot.draft?.profile?.applicantLocation === 'string'
-    ) {
-      return initialSnapshot.draft.profile.applicantLocation;
-    }
-    return (user?.location || '').trim();
-  });
-  const [applicantPhone, setApplicantPhone] = useState(() => {
-    if (
-      initialSnapshot.dirtyFields.includes('phone') &&
-      typeof initialSnapshot.draft?.profile?.applicantPhone === 'string'
-    ) {
-      return initialSnapshot.draft.profile.applicantPhone;
-    }
-    return (user?.phone || '').trim();
-  });
+
+  const watched = useWatch({ control });
+  const applicantName = watched?.applicantName ?? '';
+  const applicantLocation = watched?.applicantLocation ?? '';
+  const applicantPhone = watched?.applicantPhone ?? '';
+  const freshGrad = Boolean(watched?.freshGrad);
+  const careers = watched?.careers ?? EMPTY_LIST;
+  const educations = watched?.educations ?? EMPTY_LIST;
+  const certificates = watched?.certificates ?? EMPTY_LIST;
+  const skills = watched?.skills ?? EMPTY_LIST;
+  const aiScreeningAgreed = Boolean(watched?.aiScreeningAgreed);
+  const resumeFile = watched?.resumeFile ?? null;
+  const coverText = watched?.coverText ?? '';
+  const expectedSalary = watched?.expectedSalary ?? '';
+  const qualification = watched?.qualification ?? '';
+  const willingness = watched?.willingness ?? EMPTY_LIST;
+  const agreed = Boolean(watched?.agreed);
+
   const [applicantEmail, setApplicantEmail] = useState(() => (user?.email || '').trim());
   const [editingBanner, setEditingBanner] = useState(() => {
-    const initName =
-      initialSnapshot.dirtyFields.includes('name') &&
-      typeof initialSnapshot.draft?.profile?.applicantName === 'string'
-        ? initialSnapshot.draft.profile.applicantName
-        : (user?.name || '').trim();
-    const initLoc =
-      initialSnapshot.dirtyFields.includes('location') &&
-      typeof initialSnapshot.draft?.profile?.applicantLocation === 'string'
-        ? initialSnapshot.draft.profile.applicantLocation
-        : (user?.location || '').trim();
-    const initPhone =
-      initialSnapshot.dirtyFields.includes('phone') &&
-      typeof initialSnapshot.draft?.profile?.applicantPhone === 'string'
-        ? initialSnapshot.draft.profile.applicantPhone
-        : (user?.phone || '').trim();
-    const phoneDigits = String(initPhone).replace(/\D/g, '');
-    return !initName.trim() || !initLoc.trim() || phoneDigits.length < 8;
+    const phoneDigits = String(initialApplicantPhone).replace(/\D/g, '');
+    return (
+      !initialApplicantName.trim() ||
+      !initialApplicantLocation.trim() ||
+      phoneDigits.length < 8
+    );
   });
 
   // Step 1: Lengkapi Profil (Onboarding & Profil Pelamar)
@@ -198,15 +256,6 @@ function JobApplyPage({
   const [profilePhoto, setProfilePhoto] = useState(() => resolveUploadUrl(user?.avatarUrl));
   const [profilePhotoFile, setProfilePhotoFile] = useState(null);
   const [photoError, setPhotoError] = useState('');
-  const [freshGrad, setFreshGrad] = useState(() => {
-    if (
-      initialSnapshot.dirtyFields.includes('freshGrad') &&
-      typeof initialSnapshot.draft?.profile?.freshGrad === 'boolean'
-    ) {
-      return initialSnapshot.draft.profile.freshGrad;
-    }
-    return Boolean(user?.isFreshGraduate);
-  });
   const [careerPos, setCareerPos] = useState('');
   const [careerCompany, setCareerCompany] = useState('');
   const [careerStartMonth, setCareerStartMonth] = useState('Bulan');
@@ -215,81 +264,31 @@ function JobApplyPage({
   const [careerEndYear, setCareerEndYear] = useState('Tahun');
   const [stillWorking, setStillWorking] = useState(false);
   const [careerDesc, setCareerDesc] = useState('');
-  const [careers, setCareers] = useState(() => {
-    if (initialSnapshot.dirtyFields.includes('careers')) {
-      return normalizeCareerList(initialSnapshot.draft?.profile?.careers);
-    }
-    return normalizeCareerList(user?.careerHistory);
-  });
 
   const [showEduForm, setShowEduForm] = useState(false);
   const [eduInput, setEduInput] = useState('');
-  const [educations, setEducations] = useState(() => {
-    if (initialSnapshot.dirtyFields.includes('educations')) {
-      return normalizeStringList(initialSnapshot.draft?.profile?.educations);
-    }
-    return normalizeStringList(user?.education);
-  });
 
   const [showCertForm, setShowCertForm] = useState(false);
   const [certInput, setCertInput] = useState('');
-  const [certificates, setCertificates] = useState(() => {
-    if (initialSnapshot.dirtyFields.includes('certificates')) {
-      return normalizeStringList(initialSnapshot.draft?.profile?.certificates);
-    }
-    return normalizeStringList(user?.certifications);
-  });
 
   const [skillInput, setSkillInput] = useState('');
-  const [skills, setSkills] = useState(() => {
-    if (initialSnapshot.dirtyFields.includes('skills')) {
-      return normalizeStringList(initialSnapshot.draft?.profile?.skills);
-    }
-    return normalizeStringList(user?.skills);
-  });
 
   // Step 2: AI Screening Consent & Pilih dokumen
   // Screening AI bersifat wajib untuk semua pelamar, sehingga pilihan dikunci ke
   // 'agree' (tanpa opsi opt-out / review manual oleh tim HR).
   const [aiScreeningChoice] = useState('agree');
-  const [aiScreeningAgreed, setAiScreeningAgreed] = useState(() =>
-    Boolean(initialSnapshot.draft?.aiScreeningAgreed)
-  );
   const [showAiProcessModal, setShowAiProcessModal] = useState(false);
   const resumeInputRef = useRef(null);
   // Tanpa nama file default: CV dianggap terlampir hanya bila File PDF asli benar-benar dipilih / dipulihkan.
   const [resumeFileName, setResumeFileName] = useState(() =>
     initialSnapshot.resume instanceof File ? initialSnapshot.resume.name : ''
   );
-  const [resumeFile, setResumeFile] = useState(() =>
-    initialSnapshot.resume instanceof File ? initialSnapshot.resume : null
-  );
-  // Surat lamaran kini hanya satu metode: ditulis manual pada textarea (tanpa opsi unggah
-  // berkas lagi), sehingga tidak ada state file/opsi unggah yang perlu disimpan.
-  const [coverText, setCoverText] = useState(() => initialSnapshot.draft?.coverText ?? '');
 
-  // Step 3: Jawab pertanyaan perusahaan MOI brand
-  const [expectedSalary, setExpectedSalary] = useState(
-    () => initialSnapshot.draft?.expectedSalary ?? ''
-  );
-  const [qualification, setQualification] = useState(
-    () => initialSnapshot.draft?.qualification ?? ''
-  );
-  const [willingness, setWillingness] = useState(() =>
-    Array.isArray(initialSnapshot.draft?.willingness) ? initialSnapshot.draft.willingness : []
-  );
-
-  // Validation error states
-  const [stepErrors, setStepErrors] = useState({});
+  // Validation error states for inline sub-forms
   const [careerError, setCareerError] = useState('');
   const [eduError, setEduError] = useState('');
   const [certError, setCertError] = useState('');
   const [skillError, setSkillError] = useState('');
-
-  // Step 4: Review & Submit
-  const [agreed, setAgreed] = useState(() =>
-    typeof initialSnapshot.draft?.agreed === 'boolean' ? initialSnapshot.draft.agreed : true
-  );
 
   const markProfileDirty = (field) => {
     dirtyProfileFieldsRef.current.add(field);
@@ -311,7 +310,7 @@ function JobApplyPage({
       if (!active || submittedRef.current) return;
       if (resumeOpIdRef.current !== opId) return;
       if (file instanceof File) {
-        setResumeFile(file);
+        setValue('resumeFile', file, { shouldValidate: true });
         setResumeFileName(file.name);
       }
     });
@@ -396,13 +395,13 @@ function JobApplyPage({
 
         const dirty = dirtyProfileFieldsRef.current;
         if (!dirty.has('name') && typeof serverUser.name === 'string') {
-          setApplicantName(serverUser.name.trim());
+          setValue('applicantName', serverUser.name.trim());
         }
         if (!dirty.has('location') && typeof serverUser.location === 'string') {
-          setApplicantLocation(serverUser.location.trim());
+          setValue('applicantLocation', serverUser.location.trim());
         }
         if (!dirty.has('phone') && typeof serverUser.phone === 'string') {
-          setApplicantPhone(serverUser.phone.trim());
+          setValue('applicantPhone', serverUser.phone.trim());
         }
         if (typeof serverUser.email === 'string' && serverUser.email.trim()) {
           setApplicantEmail(serverUser.email.trim());
@@ -411,23 +410,23 @@ function JobApplyPage({
           setProfilePhoto(resolveUploadUrl(serverUser.avatarUrl));
         }
         if (!dirty.has('freshGrad') && typeof serverUser.isFreshGraduate === 'boolean') {
-          setFreshGrad(serverUser.isFreshGraduate);
+          setValue('freshGrad', serverUser.isFreshGraduate);
         }
         if (!dirty.has('careers')) {
           const nextCareers = normalizeCareerList(serverUser.careerHistory);
-          if (nextCareers.length > 0) setCareers(nextCareers);
+          if (nextCareers.length > 0) setValue('careers', nextCareers);
         }
         if (!dirty.has('educations')) {
           const nextEdus = normalizeStringList(serverUser.education);
-          if (nextEdus.length > 0) setEducations(nextEdus);
+          if (nextEdus.length > 0) setValue('educations', nextEdus);
         }
         if (!dirty.has('certificates')) {
           const nextCerts = normalizeStringList(serverUser.certifications);
-          if (nextCerts.length > 0) setCertificates(nextCerts);
+          if (nextCerts.length > 0) setValue('certificates', nextCerts);
         }
         if (!dirty.has('skills')) {
           const nextSkills = normalizeStringList(serverUser.skills);
-          if (nextSkills.length > 0) setSkills(nextSkills);
+          if (nextSkills.length > 0) setValue('skills', nextSkills);
         }
 
         if (!dirty.has('name') && !dirty.has('location') && !dirty.has('phone')) {
@@ -494,49 +493,60 @@ function JobApplyPage({
     : 'text-rose-600';
 
   const toggleWillingness = (opt) => {
-    setWillingness((prev) => {
-      let next;
-      if (opt === 'Tidak') {
-        next = prev.includes('Tidak') ? [] : ['Tidak'];
-      } else {
-        const withoutNo = prev.filter((item) => item !== 'Tidak');
-        next = withoutNo.includes(opt)
-          ? withoutNo.filter((item) => item !== opt)
-          : [...withoutNo, opt];
-      }
-      if (next.length > 0) {
-        setStepErrors((e) => ({ ...e, willingness: '' }));
-      }
-      return next;
+    const prev = getValues('willingness') || [];
+    let next;
+    if (opt === 'Tidak') {
+      next = prev.includes('Tidak') ? [] : ['Tidak'];
+    } else {
+      const withoutNo = prev.filter((item) => item !== 'Tidak');
+      next = withoutNo.includes(opt)
+        ? withoutNo.filter((item) => item !== opt)
+        : [...withoutNo, opt];
+    }
+    setValue('willingness', next, {
+      shouldValidate: next.length > 0 || Boolean(errors.willingness),
     });
   };
 
   const handleSaveCareer = () => {
-    if (!careerPos.trim() || !careerCompany.trim()) {
-      setCareerError('Posisi pekerjaan dan nama perusahaan wajib diisi sebelum menyimpan.');
-      return;
-    }
-    if (careerStartMonth === 'Bulan' || careerStartYear === 'Tahun') {
-      setCareerError('Pilih bulan dan tahun mulai bekerja.');
-      return;
-    }
-    if (!stillWorking && (careerEndMonth === 'Bulan' || careerEndYear === 'Tahun')) {
-      setCareerError('Pilih bulan dan tahun selesai atau centang "Masih dalam jabatan ini".');
+    const parsed = careerDraftSchema.safeParse({
+      position: careerPos,
+      company: careerCompany,
+      startMonth: careerStartMonth,
+      startYear: careerStartYear,
+      endMonth: careerEndMonth,
+      endYear: careerEndYear,
+      stillWorking,
+      desc: careerDesc,
+    });
+    if (!parsed.success) {
+      setCareerError(
+        parsed.error.issues[0]?.message ||
+          'Lengkapi data riwayat karir sebelum menyimpan.'
+      );
       return;
     }
     setCareerError('');
-    setStepErrors((prev) => ({ ...prev, careers: '' }));
+    clearErrors('careers');
     markProfileDirty('careers');
-    setCareers((prev) => [
-      ...prev,
-      {
-        position: careerPos.trim(),
-        company: careerCompany.trim(),
-        period: `${careerStartMonth} ${careerStartYear} - ${stillWorking ? 'Sekarang' : `${careerEndMonth} ${careerEndYear}`
+    const prevCareers = getValues('careers') || [];
+    setValue(
+      'careers',
+      [
+        ...prevCareers,
+        {
+          position: parsed.data.position,
+          company: parsed.data.company,
+          period: `${parsed.data.startMonth} ${parsed.data.startYear} - ${
+            parsed.data.stillWorking
+              ? 'Sekarang'
+              : `${parsed.data.endMonth} ${parsed.data.endYear}`
           }`,
-        desc: careerDesc.trim(),
-      },
-    ]);
+          desc: parsed.data.desc,
+        },
+      ],
+      { shouldValidate: true }
+    );
     setCareerPos('');
     setCareerCompany('');
     setCareerStartMonth('Bulan');
@@ -548,19 +558,23 @@ function JobApplyPage({
   };
 
   const handleAddSkill = () => {
-    const val = skillInput.trim();
-    if (!val) {
-      setSkillError('Masukkan nama keahlian terlebih dahulu.');
+    const parsed = skillInputSchema.safeParse(skillInput);
+    if (!parsed.success) {
+      setSkillError(
+        parsed.error.issues[0]?.message || 'Masukkan nama keahlian terlebih dahulu.'
+      );
       return;
     }
-    if (skills.some((s) => s.toLowerCase() === val.toLowerCase())) {
+    const val = parsed.data;
+    const currentSkills = getValues('skills') || [];
+    if (currentSkills.some((s) => s.toLowerCase() === val.toLowerCase())) {
       setSkillError('Keahlian ini sudah ditambahkan.');
       return;
     }
     setSkillError('');
-    setStepErrors((prev) => ({ ...prev, skills: '' }));
+    clearErrors('skills');
     markProfileDirty('skills');
-    setSkills((prev) => [...prev, val]);
+    setValue('skills', [...currentSkills, val], { shouldValidate: true });
     setSkillInput('');
   };
 
@@ -597,19 +611,25 @@ function JobApplyPage({
     if (!(file instanceof File)) return;
     const isPdf = file.type === 'application/pdf' || /\.pdf$/i.test(file.name);
     if (!isPdf) {
-      setStepErrors((prev) => ({ ...prev, resume: 'File Resumé harus berformat PDF (.pdf).' }));
+      setError('resumeFile', {
+        type: 'manual',
+        message: 'File Resumé harus berformat PDF (.pdf).',
+      });
       if (resumeInputRef.current) resumeInputRef.current.value = '';
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      setStepErrors((prev) => ({ ...prev, resume: 'Ukuran file Resumé maksimal 5 MB.' }));
+      setError('resumeFile', {
+        type: 'manual',
+        message: 'Ukuran file Resumé maksimal 5 MB.',
+      });
       if (resumeInputRef.current) resumeInputRef.current.value = '';
       return;
     }
     const opId = (resumeOpIdRef.current += 1);
-    setResumeFile(file);
+    setValue('resumeFile', file, { shouldValidate: true });
+    clearErrors('resumeFile');
     setResumeFileName(file.name);
-    setStepErrors((prev) => ({ ...prev, resume: '' }));
     saveApplyResume(
       user,
       job?.id,
@@ -621,101 +641,40 @@ function JobApplyPage({
   const handleRemoveResume = () => {
     resumeOpIdRef.current += 1;
     setResumeFileName('');
-    setResumeFile(null);
+    setValue('resumeFile', null, { shouldValidate: Boolean(errors.resumeFile) });
     if (resumeInputRef.current) resumeInputRef.current.value = '';
     removeApplyResume(user, job?.id);
   };
 
   const goToStep = (nextStep) => {
     shouldFocusHeadingRef.current = true;
-    setStepErrors({});
+    clearErrors();
     setProfileSaveError('');
     setStep(nextStep);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const validateStep = (targetStep) => {
-    const errors = {};
-
-    // Step 0: Lengkapi Profil (Onboarding & Data Diri)
-    if (targetStep === 0) {
-      const phoneDigits = applicantPhone.replace(/\D/g, '');
-      if (!applicantName.trim() || !applicantLocation.trim() || phoneDigits.length < 8) {
-        errors.applicantInfo =
-          'Lengkapi nama lengkap, lokasi, dan nomor telepon yang valid (minimal 8 digit).';
-      }
-      if (!freshGrad && careers.length === 0) {
-        errors.careers =
-          'Centang "Saya baru masuk dunia kerja" atau simpan minimal 1 riwayat karir.';
-      }
-      if (educations.length === 0) {
-        errors.educations = 'Tambahkan minimal 1 riwayat pendidikan.';
-      }
-      if (skills.length === 0) {
-        errors.skills = 'Tambahkan minimal 1 keahlian.';
-      }
-    }
-
-    // Step 1: Pilih dokumen & AI Screening Consent
-    if (targetStep === 1) {
-      if (!aiScreeningAgreed) {
-        errors.aiConsent =
-          'Centang persetujuan Pemberitahuan Proses Screening Awal (AI) terlebih dahulu.';
-      }
-      // Resumé wajib diunggah dalam format PDF agar lamaran dapat dilanjutkan.
-      if (!(resumeFile instanceof File)) {
-        errors.resume =
-          'Unggah berkas Resumé (PDF) terlebih dahulu — dokumen ini wajib dilampirkan.';
-      }
-      // Surat lamaran ditulis manual: wajib 200–600 karakter (dibaca dari hasil trim()).
-      if (isCoverTextTooShort) {
-        errors.cover = `Surat Lamaran / Cover Letter minimal ${COVER_TEXT_MIN} karakter (saat ini ${coverTextLength} karakter).`;
-      } else if (isCoverTextTooLong) {
-        errors.cover = `Surat Lamaran / Cover Letter maksimal ${COVER_TEXT_MAX} karakter (saat ini ${coverTextLength} karakter).`;
-      }
-    }
-
-    // Step 2: Jawab pertanyaan perusahaan
-    if (targetStep === 2) {
-      if (!expectedSalary) {
-        errors.expectedSalary = 'Pilih ekspektasi gaji bulanan yang kamu inginkan.';
-      }
-      if (!qualification) {
-        errors.qualification = 'Pilih kualifikasi pendidikan yang kamu miliki.';
-      }
-      if (willingness.length === 0) {
-        errors.willingness = 'Pilih minimal satu jawaban terkait ketersediaan kerja/shift.';
-      }
-    }
-
-    // Step 3: Review dan kirim
-    if (targetStep === 3 && !agreed) {
-      errors.agreed = 'Centang pernyataan kebenaran data sebelum mengirim lamaran.';
-    }
-
-    return errors;
-  };
-
   const handleNextStep = async (currentStep) => {
-    const errors = validateStep(currentStep);
-    if (Object.keys(errors).length > 0) {
-      setStepErrors(errors);
+    const fields = JOB_APPLY_STEP_FIELDS[currentStep] || [];
+    const isStepValid = await trigger(fields);
+    if (!isStepValid) {
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
 
     if (currentStep === 0) {
+      const values = getValues();
       setSavingProfile(true);
       setProfileSaveError('');
       const profilePayload = {
-        name: applicantName.trim(),
-        phone: applicantPhone.trim(),
-        location: applicantLocation.trim(),
-        isFreshGraduate: freshGrad,
-        careerHistory: careers,
-        education: educations,
-        certifications: certificates,
-        skills,
+        name: values.applicantName.trim(),
+        phone: values.applicantPhone.trim(),
+        location: values.applicantLocation.trim(),
+        isFreshGraduate: values.freshGrad,
+        careerHistory: values.careers,
+        education: values.educations,
+        certifications: values.certificates,
+        skills: values.skills,
         avatarFile: profilePhotoFile,
       };
       try {
@@ -759,12 +718,12 @@ function JobApplyPage({
     goToStep(currentStep + 1);
   };
 
-  const handleSubmit = async () => {
-    if (submitting || isAlreadyApplied) return;
+  const onInvalidSubmit = (invalidErrors) => {
     for (let s = 0; s <= 3; s += 1) {
-      const errors = validateStep(s);
-      if (Object.keys(errors).length > 0) {
-        setStepErrors(errors);
+      const hasStepError = JOB_APPLY_STEP_FIELDS[s].some((field) =>
+        Boolean(invalidErrors[field])
+      );
+      if (hasStepError) {
         if (s < 3) {
           shouldFocusHeadingRef.current = true;
           setStep(s);
@@ -773,21 +732,28 @@ function JobApplyPage({
         return;
       }
     }
+  };
+
+  const onValidSubmit = async (values) => {
+    if (submitting || isAlreadyApplied) return;
     setSubmitting(true);
     setSubmitError('');
 
     const localPayload = {
       id: `app-${Date.now()}`,
-      applicantName,
+      applicantName: values.applicantName,
       applicantEmail,
-      applicantPhone,
+      applicantPhone: values.applicantPhone,
       jobId: job.id,
       jobTitle: job.roleTitle,
       brandName: job.name,
       aiScreeningChoice,
-      resumeFileName: resumeFile instanceof File ? resumeFileName || resumeFile.name : 'Tidak disertakan',
-      expectedSalary,
-      qualification,
+      resumeFileName:
+        values.resumeFile instanceof File
+          ? resumeFileName || values.resumeFile.name
+          : 'Tidak disertakan',
+      expectedSalary: values.expectedSalary,
+      qualification: values.qualification,
       status: 'Masuk',
       submittedAt: new Date().toLocaleDateString('id-ID', {
         day: 'numeric',
@@ -801,28 +767,30 @@ function JobApplyPage({
       // Jawaban kuesioner (pertanyaan perusahaan) dikirim terstruktur sebagai JSON string
       // agar backend bisa menyimpannya sebagai satu relasi/field `questionnaireAnswers`.
       const questionnaireAnswers = {
-        expectedSalary,
-        qualification,
-        willingness,
+        expectedSalary: values.expectedSalary,
+        qualification: values.qualification,
+        willingness: values.willingness,
       };
       formData.append('jobId', job.id);
-      formData.append('applicantName', applicantName);
+      formData.append('applicantName', values.applicantName);
       formData.append('applicantEmail', applicantEmail);
-      formData.append('applicantPhone', applicantPhone);
-      formData.append('applicantLocation', applicantLocation);
+      formData.append('applicantPhone', values.applicantPhone);
+      formData.append('applicantLocation', values.applicantLocation);
       formData.append('aiScreeningChoice', aiScreeningChoice);
       // Screening AI kini wajib untuk semua pelamar, sehingga metode selalu 'ai'.
       formData.append('screeningMethod', 'ai');
-      formData.append('expectedSalary', expectedSalary);
-      formData.append('qualification', qualification);
+      formData.append('expectedSalary', values.expectedSalary);
+      formData.append('qualification', values.qualification);
       formData.append('questionnaireAnswers', JSON.stringify(questionnaireAnswers));
       formData.append('status', 'Masuk');
-      if (willingness.length) formData.append('willingness', willingness.join(', '));
+      if (values.willingness.length) {
+        formData.append('willingness', values.willingness.join(', '));
+      }
       // Surat lamaran dikirim sebagai string teks hasil trim() pada field `coverLetter`.
-      formData.append('coverLetter', coverText.trim());
+      formData.append('coverLetter', values.coverText.trim());
       // Kontrak backend: router memakai uploadCV.single('cv') sehingga file PDF wajib
       // dikirim pada field "cv" sebagai objek File asli (bukan teks nama file).
-      if (resumeFile instanceof File) formData.append('cv', resumeFile);
+      if (values.resumeFile instanceof File) formData.append('cv', values.resumeFile);
       // cvUrl hanya disertakan bila memang tersedia pada akun (alternatif validasi backend).
       const existingCvUrl = typeof user?.cvUrl === 'string' ? user.cvUrl.trim() : '';
       if (existingCvUrl) formData.append('cvUrl', existingCvUrl);
@@ -852,6 +820,28 @@ function JobApplyPage({
     setSubmitting(false);
     setSubmitted(true);
   };
+
+  const handleSubmit = (event) => {
+    void rhfHandleSubmit(onValidSubmit, onInvalidSubmit)(event);
+  };
+
+  const contactErrorMessages = [
+    errors.applicantName?.message,
+    errors.applicantLocation?.message,
+    errors.applicantPhone?.message,
+  ].filter(Boolean);
+  const hasContactError = contactErrorMessages.length > 0;
+  const step0ErrorMessages = [
+    ...contactErrorMessages,
+    errors.careers?.message,
+    errors.educations?.message,
+    errors.skills?.message,
+  ].filter(Boolean);
+  const step1ErrorMessages = [
+    errors.aiScreeningAgreed?.message,
+    errors.resumeFile?.message,
+    errors.coverText?.message,
+  ].filter(Boolean);
 
   if (submitted) {
     return (
@@ -1074,7 +1064,7 @@ function JobApplyPage({
             {/* Data Diri & Kontak Pelamar */}
             <div
               className={`relative rounded-xl p-5 sm:p-6 bg-white border text-slate-900 shadow-sm ${
-                stepErrors.applicantInfo ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+                hasContactError ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
               }`}
             >
               {isContactComplete && (
@@ -1120,21 +1110,32 @@ function JobApplyPage({
                         >
                           Nama lengkap <span className="text-red-600">*</span>
                         </label>
-                        <input
-                          id={`${fieldIdPrefix}-name`}
-                          type="text"
-                          autoComplete="name"
-                          enterKeyHint="next"
-                          aria-invalid={Boolean(stepErrors.applicantInfo && !applicantName.trim())}
-                          value={applicantName}
-                          onChange={(e) => {
-                            markProfileDirty('name');
-                            setApplicantName(e.target.value);
-                            setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
-                          }}
-                          placeholder="Contoh: Budi Santoso"
-                          className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                        <Controller
+                          control={control}
+                          name="applicantName"
+                          render={({ field }) => (
+                            <input
+                              id={`${fieldIdPrefix}-name`}
+                              type="text"
+                              autoComplete="name"
+                              enterKeyHint="next"
+                              aria-invalid={Boolean(errors.applicantName)}
+                              value={field.value}
+                              onChange={(e) => {
+                                markProfileDirty('name');
+                                field.onChange(e);
+                              }}
+                              onBlur={field.onBlur}
+                              placeholder="Contoh: Budi Santoso"
+                              className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                            />
+                          )}
                         />
+                        {errors.applicantName && (
+                          <p role="alert" className="text-[11px] text-rose-600">
+                            {errors.applicantName.message}
+                          </p>
+                        )}
                       </div>
 
                       <div className="space-y-1">
@@ -1144,21 +1145,32 @@ function JobApplyPage({
                         >
                           Kota / domisili <span className="text-red-600">*</span>
                         </label>
-                        <input
-                          id={`${fieldIdPrefix}-location`}
-                          type="text"
-                          autoComplete="address-level2"
-                          enterKeyHint="next"
-                          aria-invalid={Boolean(stepErrors.applicantInfo && !applicantLocation.trim())}
-                          value={applicantLocation}
-                          onChange={(e) => {
-                            markProfileDirty('location');
-                            setApplicantLocation(e.target.value);
-                            setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
-                          }}
-                          placeholder="Contoh: Semarang, Jawa Tengah"
-                          className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                        <Controller
+                          control={control}
+                          name="applicantLocation"
+                          render={({ field }) => (
+                            <input
+                              id={`${fieldIdPrefix}-location`}
+                              type="text"
+                              autoComplete="address-level2"
+                              enterKeyHint="next"
+                              aria-invalid={Boolean(errors.applicantLocation)}
+                              value={field.value}
+                              onChange={(e) => {
+                                markProfileDirty('location');
+                                field.onChange(e);
+                              }}
+                              onBlur={field.onBlur}
+                              placeholder="Contoh: Semarang, Jawa Tengah"
+                              className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                            />
+                          )}
                         />
+                        {errors.applicantLocation && (
+                          <p role="alert" className="text-[11px] text-rose-600">
+                            {errors.applicantLocation.message}
+                          </p>
+                        )}
                       </div>
 
                       <div className="space-y-1">
@@ -1168,22 +1180,33 @@ function JobApplyPage({
                         >
                           Nomor telepon / WhatsApp <span className="text-red-600">*</span>
                         </label>
-                        <input
-                          id={`${fieldIdPrefix}-phone`}
-                          type="tel"
-                          inputMode="tel"
-                          autoComplete="tel"
-                          enterKeyHint="next"
-                          aria-invalid={Boolean(stepErrors.applicantInfo && applicantPhoneDigits.length < 8)}
-                          value={applicantPhone}
-                          onChange={(e) => {
-                            markProfileDirty('phone');
-                            setApplicantPhone(e.target.value);
-                            setStepErrors((prev) => ({ ...prev, applicantInfo: '' }));
-                          }}
-                          placeholder="Contoh: 081234567890"
-                          className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                        <Controller
+                          control={control}
+                          name="applicantPhone"
+                          render={({ field }) => (
+                            <input
+                              id={`${fieldIdPrefix}-phone`}
+                              type="tel"
+                              inputMode="tel"
+                              autoComplete="tel"
+                              enterKeyHint="next"
+                              aria-invalid={Boolean(errors.applicantPhone)}
+                              value={field.value}
+                              onChange={(e) => {
+                                markProfileDirty('phone');
+                                field.onChange(e);
+                              }}
+                              onBlur={field.onBlur}
+                              placeholder="Contoh: 081234567890"
+                              className="w-full px-3.5 py-2 rounded-lg bg-white border border-slate-300 text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-[#0b2a6f]"
+                            />
+                          )}
                         />
+                        {errors.applicantPhone && (
+                          <p role="alert" className="text-[11px] text-rose-600">
+                            {errors.applicantPhone.message}
+                          </p>
+                        )}
                       </div>
 
                       <div className="space-y-1">
@@ -1213,9 +1236,9 @@ function JobApplyPage({
                 )}
               </div>
 
-              {stepErrors.applicantInfo && (
+              {hasContactError && (
                 <p role="alert" className="mt-3 text-xs font-medium text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-1.5">
-                  {stepErrors.applicantInfo}
+                  {contactErrorMessages.join(' ')}
                 </p>
               )}
             </div>
@@ -1259,7 +1282,7 @@ function JobApplyPage({
             {/* Riwayat Karir */}
             <div
               className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-4 ${
-                stepErrors.careers ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+                errors.careers ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
               }`}
             >
               <div>
@@ -1275,10 +1298,12 @@ function JobApplyPage({
                   checked={freshGrad}
                   onChange={(e) => {
                     markProfileDirty('freshGrad');
-                    setFreshGrad(e.target.checked);
+                    setValue('freshGrad', e.target.checked, {
+                      shouldValidate: Boolean(errors.careers),
+                    });
                     if (e.target.checked) {
                       setCareerError('');
-                      setStepErrors((prev) => ({ ...prev, careers: '' }));
+                      clearErrors('careers');
                     }
                   }}
                   className="accent-[#0b2a6f] w-4 h-4"
@@ -1303,7 +1328,10 @@ function JobApplyPage({
                         aria-label={`Hapus riwayat ${c.position}`}
                         onClick={() => {
                           markProfileDirty('careers');
-                          setCareers((prev) => prev.filter((_, i) => i !== idx));
+                          const next = careers.filter((_, i) => i !== idx);
+                          setValue('careers', next, {
+                            shouldValidate: Boolean(errors.careers),
+                          });
                         }}
                         className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer shrink-0"
                       >
@@ -1416,9 +1444,9 @@ function JobApplyPage({
                 </div>
               )}
 
-              {stepErrors.careers && (
+              {errors.careers && (
                 <p role="alert" className="text-xs font-medium text-rose-600">
-                  {stepErrors.careers}
+                  {errors.careers.message}
                 </p>
               )}
             </div>
@@ -1437,7 +1465,11 @@ function JobApplyPage({
                       aria-label={`Hapus pendidikan ${ed}`}
                       onClick={() => {
                         markProfileDirty('educations');
-                        setEducations((p) => p.filter((_, idx) => idx !== i));
+                        setValue(
+                          'educations',
+                          educations.filter((_, idx) => idx !== i),
+                          { shouldValidate: Boolean(errors.educations) }
+                        );
                       }}
                       className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                     >
@@ -1461,14 +1493,20 @@ function JobApplyPage({
                       <button
                         type="button"
                         onClick={() => {
-                          if (!eduInput.trim()) {
-                            setEduError('Nama pendidikan / institusi wajib diisi.');
+                          const parsed = educationInputSchema.safeParse(eduInput);
+                          if (!parsed.success) {
+                            setEduError(
+                              parsed.error.issues[0]?.message ||
+                                'Nama pendidikan / institusi wajib diisi.'
+                            );
                             return;
                           }
                           setEduError('');
-                          setStepErrors((prev) => ({ ...prev, educations: '' }));
+                          clearErrors('educations');
                           markProfileDirty('educations');
-                          setEducations((p) => [...p, eduInput.trim()]);
+                          setValue('educations', [...educations, parsed.data], {
+                            shouldValidate: true,
+                          });
                           setEduInput('');
                           setShowEduForm(false);
                         }}
@@ -1495,9 +1533,9 @@ function JobApplyPage({
                     <FiPlus size={13} /> Tambah pendidikan
                   </button>
                 )}
-                {stepErrors.educations && (
+                {errors.educations && (
                   <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
-                    {stepErrors.educations}
+                    {errors.educations.message}
                   </p>
                 )}
               </div>
@@ -1514,7 +1552,10 @@ function JobApplyPage({
                       aria-label={`Hapus sertifikasi ${cert}`}
                       onClick={() => {
                         markProfileDirty('certificates');
-                        setCertificates((p) => p.filter((_, idx) => idx !== i));
+                        setValue(
+                          'certificates',
+                          certificates.filter((_, idx) => idx !== i)
+                        );
                       }}
                       className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
                     >
@@ -1538,13 +1579,17 @@ function JobApplyPage({
                       <button
                         type="button"
                         onClick={() => {
-                          if (!certInput.trim()) {
-                            setCertError('Nama lisensi atau sertifikasi wajib diisi.');
+                          const parsed = certificateInputSchema.safeParse(certInput);
+                          if (!parsed.success) {
+                            setCertError(
+                              parsed.error.issues[0]?.message ||
+                                'Nama lisensi atau sertifikasi wajib diisi.'
+                            );
                             return;
                           }
                           setCertError('');
                           markProfileDirty('certificates');
-                          setCertificates((p) => [...p, certInput.trim()]);
+                          setValue('certificates', [...certificates, parsed.data]);
                           setCertInput('');
                           setShowCertForm(false);
                         }}
@@ -1595,7 +1640,11 @@ function JobApplyPage({
                           aria-label={`Hapus keahlian ${s}`}
                           onClick={() => {
                             markProfileDirty('skills');
-                            setSkills((prev) => prev.filter((item) => item !== s));
+                            setValue(
+                              'skills',
+                              skills.filter((item) => item !== s),
+                              { shouldValidate: Boolean(errors.skills) }
+                            );
                           }}
                           className="text-slate-400 hover:text-slate-700 cursor-pointer"
                         >
@@ -1636,9 +1685,9 @@ function JobApplyPage({
                     {skillError}
                   </p>
                 )}
-                {stepErrors.skills && (
+                {errors.skills && (
                   <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
-                    {stepErrors.skills}
+                    {errors.skills.message}
                   </p>
                 )}
               </div>
@@ -1653,7 +1702,7 @@ function JobApplyPage({
               </p>
             )}
 
-            {Object.values(stepErrors).some(Boolean) && (
+            {step0ErrorMessages.length > 0 && (
               <div
                 role="alert"
                 className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1"
@@ -1662,11 +1711,9 @@ function JobApplyPage({
                   Lengkapi profil wajib berikut sebelum lanjut ke tahap berikutnya:
                 </p>
                 <ul className="list-disc list-inside space-y-0.5">
-                  {Object.values(stepErrors)
-                    .filter(Boolean)
-                    .map((msg) => (
-                      <li key={msg}>{msg}</li>
-                    ))}
+                  {step0ErrorMessages.map((msg) => (
+                    <li key={msg}>{msg}</li>
+                  ))}
                 </ul>
               </div>
             )}
@@ -1722,7 +1769,7 @@ function JobApplyPage({
             {/* AI Screening Announcement (before document upload) */}
             <div
               className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-4 ${
-                stepErrors.aiConsent ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+                errors.aiScreeningAgreed ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
               }`}
             >
               <div className="flex items-start gap-3">
@@ -1756,20 +1803,14 @@ function JobApplyPage({
                 <label
                   className={`flex items-start gap-3 p-3.5 rounded-xl border transition-colors cursor-pointer ${aiScreeningAgreed
                     ? 'border-[#0b2a6f] bg-[#0b2a6f]/[0.04]'
-                    : stepErrors.aiConsent
+                    : errors.aiScreeningAgreed
                       ? 'border-rose-400 bg-rose-50/60'
                       : 'border-slate-200 hover:border-slate-300'
                     }`}
                 >
                   <input
                     type="checkbox"
-                    checked={aiScreeningAgreed}
-                    onChange={(e) => {
-                      setAiScreeningAgreed(e.target.checked);
-                      if (e.target.checked) {
-                        setStepErrors((prev) => ({ ...prev, aiConsent: '' }));
-                      }
-                    }}
+                    {...register('aiScreeningAgreed')}
                     className="mt-0.5 accent-[#0b2a6f] w-4 h-4 rounded"
                   />
                   <span className="text-xs sm:text-[13px] font-medium text-slate-800">
@@ -1777,9 +1818,9 @@ function JobApplyPage({
                     <span className="text-red-600 font-bold"> *</span>
                   </span>
                 </label>
-                {stepErrors.aiConsent && (
+                {errors.aiScreeningAgreed && (
                   <p role="alert" className="text-xs font-medium text-rose-600">
-                    {stepErrors.aiConsent}
+                    {errors.aiScreeningAgreed.message}
                   </p>
                 )}
               </div>
@@ -1788,7 +1829,7 @@ function JobApplyPage({
             {/* Resumé */}
             <div
               className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-3 ${
-                stepErrors.resume ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+                errors.resumeFile ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
@@ -1850,9 +1891,9 @@ function JobApplyPage({
                     </div>
                   )}
                 </div>
-              {stepErrors.resume && (
+              {errors.resumeFile && (
                 <p role="alert" className="text-xs font-medium text-rose-600 pt-0.5">
-                  {stepErrors.resume}
+                  {errors.resumeFile.message}
                 </p>
               )}
             </div>
@@ -1860,7 +1901,7 @@ function JobApplyPage({
             {/* Surat Lamaran / Cover Letter — satu input manual (textarea) */}
             <div
               className={`rounded-xl bg-white border p-5 sm:p-6 shadow-sm space-y-3 ${
-                stepErrors.cover ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
+                errors.coverText ? 'border-rose-400 ring-1 ring-rose-300' : 'border-slate-200'
               }`}
             >
               <div className="flex items-center justify-between gap-3">
@@ -1879,15 +1920,8 @@ function JobApplyPage({
 
               <textarea
                 rows={6}
-                value={coverText}
-                onChange={(e) => {
-                  setCoverText(e.target.value);
-                  const length = e.target.value.trim().length;
-                  // Pesan error langsung hilang real-time begitu panjang teks masuk rentang valid.
-                  if (length >= COVER_TEXT_MIN && length <= COVER_TEXT_MAX) {
-                    setStepErrors((prev) => (prev.cover ? { ...prev, cover: '' } : prev));
-                  }
-                }}
+                aria-invalid={Boolean(errors.coverText)}
+                {...register('coverText')}
                 placeholder="Ceritakan singkat ketertarikan dan pengalamanmu untuk bergabung di PT Tangga Hijau Kreasi..."
                 className={`w-full p-3 rounded-lg bg-slate-50 border text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none ${
                   isCoverTextValid
@@ -1913,14 +1947,14 @@ function JobApplyPage({
                 )}
               </div>
 
-              {stepErrors.cover && (
+              {errors.coverText && (
                 <p role="alert" className="text-xs font-medium text-rose-600 pt-0.5">
-                  {stepErrors.cover}
+                  {errors.coverText.message}
                 </p>
               )}
             </div>
 
-            {Object.values(stepErrors).some(Boolean) && (
+            {step1ErrorMessages.length > 0 && (
               <div
                 role="alert"
                 className="rounded-xl bg-rose-50 border border-rose-200 p-4 text-xs text-rose-700 space-y-1"
@@ -1929,11 +1963,9 @@ function JobApplyPage({
                   Lengkapi bagian yang masih kosong sebelum lanjut ke tahap berikutnya:
                 </p>
                 <ul className="list-disc list-inside space-y-0.5">
-                  {Object.values(stepErrors)
-                    .filter(Boolean)
-                    .map((msg) => (
-                      <li key={msg}>{msg}</li>
-                    ))}
+                  {step1ErrorMessages.map((msg) => (
+                    <li key={msg}>{msg}</li>
+                  ))}
                 </ul>
               </div>
             )}
@@ -2002,14 +2034,10 @@ function JobApplyPage({
               </label>
               <select
                 id={`${fieldIdPrefix}-salary`}
-                aria-invalid={Boolean(stepErrors.expectedSalary)}
-                value={expectedSalary}
-                onChange={(e) => {
-                  setExpectedSalary(e.target.value);
-                  if (e.target.value) setStepErrors((prev) => ({ ...prev, expectedSalary: '' }));
-                }}
+                aria-invalid={Boolean(errors.expectedSalary)}
+                {...register('expectedSalary')}
                 className={`w-full px-3.5 py-2.5 rounded-lg bg-white border text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0b2a6f] ${
-                  stepErrors.expectedSalary ? 'border-rose-400' : 'border-slate-300'
+                  errors.expectedSalary ? 'border-rose-400' : 'border-slate-300'
                 }`}
               >
                 <option value="">-- Pilih gaji bulanan yang diinginkan --</option>
@@ -2019,9 +2047,9 @@ function JobApplyPage({
                   </option>
                 ))}
               </select>
-              {stepErrors.expectedSalary && (
+              {errors.expectedSalary && (
                 <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
-                  {stepErrors.expectedSalary}
+                  {errors.expectedSalary.message}
                 </p>
               )}
             </div>
@@ -2035,14 +2063,10 @@ function JobApplyPage({
               </label>
               <select
                 id={`${fieldIdPrefix}-qualification`}
-                aria-invalid={Boolean(stepErrors.qualification)}
-                value={qualification}
-                onChange={(e) => {
-                  setQualification(e.target.value);
-                  if (e.target.value) setStepErrors((prev) => ({ ...prev, qualification: '' }));
-                }}
+                aria-invalid={Boolean(errors.qualification)}
+                {...register('qualification')}
                 className={`w-full px-3.5 py-2.5 rounded-lg bg-white border text-xs sm:text-sm text-slate-900 focus:outline-none focus:border-[#0b2a6f] ${
-                  stepErrors.qualification ? 'border-rose-400' : 'border-slate-300'
+                  errors.qualification ? 'border-rose-400' : 'border-slate-300'
                 }`}
               >
                 <option value="">-- Pilih kualifikasi pendidikan --</option>
@@ -2052,9 +2076,9 @@ function JobApplyPage({
                   </option>
                 ))}
               </select>
-              {stepErrors.qualification && (
+              {errors.qualification && (
                 <p role="alert" className="mt-1.5 text-xs font-medium text-rose-600">
-                  {stepErrors.qualification}
+                  {errors.qualification.message}
                 </p>
               )}
             </div>
@@ -2081,9 +2105,9 @@ function JobApplyPage({
                   </label>
                 ))}
               </div>
-              {stepErrors.willingness && (
+              {errors.willingness && (
                 <p role="alert" className="mt-2 text-xs font-medium text-rose-600">
-                  {stepErrors.willingness}
+                  {errors.willingness.message}
                 </p>
               )}
             </div>
@@ -2225,20 +2249,16 @@ function JobApplyPage({
               <label className="flex items-start gap-2.5 text-xs text-slate-700 cursor-pointer pt-1">
                 <input
                   type="checkbox"
-                  checked={agreed}
-                  onChange={(e) => {
-                    setAgreed(e.target.checked);
-                    if (e.target.checked) setStepErrors((prev) => ({ ...prev, agreed: '' }));
-                  }}
+                  {...register('agreed')}
                   className="mt-0.5 accent-[#0b2a6f] w-4 h-4"
                 />
                 <span>
                   Saya menyatakan seluruh data dan dokumen lamaran yang dikirimkan adalah benar dan bersedia diproses oleh tim rekrutmen {job.company}.
                 </span>
               </label>
-              {stepErrors.agreed && (
+              {errors.agreed && (
                 <p role="alert" className="text-xs font-medium text-rose-600">
-                  {stepErrors.agreed}
+                  {errors.agreed.message}
                 </p>
               )}
             </div>

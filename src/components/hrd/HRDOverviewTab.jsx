@@ -1,5 +1,7 @@
 import { useState, useMemo } from 'react';
 import { motion } from 'framer-motion';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   FiArrowUpRight,
   FiBell,
@@ -20,6 +22,7 @@ import {
   getGlassEnterMotion,
 } from './hrdTheme';
 import { useTheme } from '../../context/ThemeContext';
+import { broadcastSchema } from '../../schemas/hrdSchema';
 
 function StatsCard({ title, value, sub, change, icon: Icon, accentColor, sparkPoints, index, onClick }) {
   const { isLight } = useTheme();
@@ -78,7 +81,17 @@ function HRDOverviewTab({
   const { isLight } = useTheme();
   const cardStyle = getGlassCardStyle(isLight);
   const [chartMode, setChartMode] = useState('occupancy'); // 'occupancy' | 'pipeline' | 'divisions'
-  const [broadcastText, setBroadcastText] = useState('');
+  const {
+    register,
+    handleSubmit,
+    control,
+    reset,
+    formState: { errors },
+  } = useForm({
+    resolver: zodResolver(broadcastSchema),
+    defaultValues: { message: '' },
+  });
+  const broadcastText = useWatch({ control, name: 'message' }) || '';
 
   const chartBars = useMemo(() => {
     if (chartMode === 'pipeline') {
@@ -153,11 +166,9 @@ function HRDOverviewTab({
 
   const recentApplicants = useMemo(() => applications.slice(0, 3), [applications]);
 
-  const handleBroadcastSubmit = (e) => {
-    e.preventDefault();
-    if (!broadcastText.trim()) return;
-    onSendBroadcast(broadcastText.trim());
-    setBroadcastText('');
+  const onBroadcastSubmit = (values) => {
+    onSendBroadcast(values.message);
+    reset();
   };
 
   return (
@@ -248,7 +259,8 @@ function HRDOverviewTab({
       {/* Quick Broadcast / Live Info to Portal Pelamar */}
       <motion.form
         {...getGlassEnterMotion(5)}
-        onSubmit={handleBroadcastSubmit}
+        noValidate
+        onSubmit={handleSubmit(onBroadcastSubmit)}
         style={cardStyle}
         className="rounded-2xl border border-white/16 p-4 flex flex-col lg:flex-row lg:items-center justify-between gap-3"
       >
@@ -265,33 +277,40 @@ function HRDOverviewTab({
           </div>
         </div>
 
-        <div className="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2 lg:max-w-xl">
-          <input
-            type="text"
-            value={broadcastText}
-            onChange={(e) => setBroadcastText(e.target.value)}
-            placeholder="Tulis pengumuman cepat untuk pelamar (mis. Segera daftar sebelum tutup)..."
-            className="w-full px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-          />
-          <button
-            type="submit"
-            disabled={!broadcastText.trim()}
-            className="btn-orange inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
-          >
-            <FiSend size={12} />
-            Kirim Info
-          </button>
-          <button
-            type="button"
-            onClick={() =>
-              onSendBroadcast(
-                `Pengingat HRD: ${closingVacancies.length} posisi bertanda Segera Tutup masih menerima lamaran saat ini.`
-              )
-            }
-            className="btn-glass px-3.5 py-2 rounded-full text-[11px] font-medium text-amber-200 cursor-pointer shrink-0"
-          >
-            Blast Info Segera Tutup
-          </button>
+        <div className="flex flex-1 flex-col gap-1 lg:max-w-xl">
+          <div className="flex flex-1 flex-wrap sm:flex-nowrap items-center gap-2">
+            <input
+              type="text"
+              aria-invalid={Boolean(errors.message)}
+              {...register('message')}
+              placeholder="Tulis pengumuman cepat untuk pelamar (mis. Segera daftar sebelum tutup)..."
+              className="w-full px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+            />
+            <button
+              type="submit"
+              disabled={!broadcastText.trim()}
+              className="btn-orange inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed shrink-0"
+            >
+              <FiSend size={12} />
+              Kirim Info
+            </button>
+            <button
+              type="button"
+              onClick={() =>
+                onSendBroadcast(
+                  `Pengingat HRD: ${closingVacancies.length} posisi bertanda Segera Tutup masih menerima lamaran saat ini.`
+                )
+              }
+              className="btn-glass px-3.5 py-2 rounded-full text-[11px] font-medium text-amber-200 cursor-pointer shrink-0"
+            >
+              Blast Info Segera Tutup
+            </button>
+          </div>
+          {errors.message && (
+            <p role="alert" className="text-[11px] text-rose-300 pl-2">
+              {errors.message.message}
+            </p>
+          )}
         </div>
       </motion.form>
 

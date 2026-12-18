@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { Controller, useForm, useWatch } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
 import {
   FiArrowLeft,
   FiArrowRight,
@@ -12,6 +14,7 @@ import {
 
 import { authApi, extractUser } from "../services/api";
 import { useTheme } from "../context/ThemeContext";
+import { loginSchema, signupSchema } from "../schemas/authSchema";
 import ThemeSwitch from "./ThemeSwitch";
 import MoiBrandMark from "./MoiBrandMark";
 
@@ -48,86 +51,74 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
   const [mode, setMode] = useState(initialMode);
   const [rememberedEmails, setRememberedEmails] =
     useState(loadRememberedEmails);
-  const [isSubmitting, setIsSubmitting] = useState(false);
-
-  // Sign In fields (auto-fill with the most recent remembered email)
-  const [loginEmail, setLoginEmail] = useState(
-    () => loadRememberedEmails()[0] || "",
-  );
-  const [loginPassword, setLoginPassword] = useState("");
   const [showLoginPass, setShowLoginPass] = useState(false);
-
-  // Sign Up fields
-  const [signupName, setSignupName] = useState("");
-  const [signupEmail, setSignupEmail] = useState("");
-  const [signupPassword, setSignupPassword] = useState("");
   const [showSignupPass, setShowSignupPass] = useState(false);
 
-  const [error, setError] = useState("");
+  const loginForm = useForm({
+    resolver: zodResolver(loginSchema),
+    defaultValues: {
+      email: loadRememberedEmails()[0] || "",
+      password: "",
+    },
+  });
+
+  const signupForm = useForm({
+    resolver: zodResolver(signupSchema),
+    defaultValues: {
+      name: "",
+      email: "",
+      password: "",
+    },
+  });
+
+  const isSubmitting =
+    loginForm.formState.isSubmitting || signupForm.formState.isSubmitting;
+  const loginErrors = loginForm.formState.errors;
+  const signupErrors = signupForm.formState.errors;
+  const currentLoginEmail =
+    useWatch({ control: loginForm.control, name: "email" }) || "";
 
   const switchMode = (nextMode) => {
     setMode(nextMode);
-    setError("");
+    loginForm.clearErrors();
+    signupForm.clearErrors();
   };
 
-  const handleLoginSubmit = async (e) => {
-    e.preventDefault();
-    const cleanEmail = loginEmail.trim().toLowerCase();
-    if (!cleanEmail || !loginPassword.trim()) {
-      setError("Email dan password wajib diisi.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setError("");
+  const onLoginSubmit = async (values) => {
     try {
       const result = await authApi.login({
-        email: cleanEmail,
-        password: loginPassword,
+        email: values.email,
+        password: values.password,
       });
-      saveRememberedEmail(cleanEmail);
+      saveRememberedEmail(values.email);
       setRememberedEmails(loadRememberedEmails());
-      onAuthSuccess(extractUser(result) || { email: cleanEmail });
+      onAuthSuccess(extractUser(result) || { email: values.email });
     } catch (submitError) {
-      setError(
-        submitError?.message ||
+      loginForm.setError("root", {
+        message:
+          submitError?.message ||
           "Gagal masuk. Periksa kembali email & password kamu.",
-      );
-    } finally {
-      setIsSubmitting(false);
+      });
     }
   };
 
-  const handleSignupSubmit = async (e) => {
-    e.preventDefault();
-    const cleanEmail = signupEmail.trim().toLowerCase();
-    if (!signupName.trim() || !cleanEmail || !signupPassword.trim()) {
-      setError("Nama, email, dan password wajib diisi.");
-      return;
-    }
-    if (signupPassword.length < 6) {
-      setError("Password minimal 6 karakter.");
-      return;
-    }
-
-    setIsSubmitting(true);
-    setError("");
+  const onSignupSubmit = async (values) => {
     try {
       const result = await authApi.register({
-        name: signupName.trim(),
-        email: cleanEmail,
-        password: signupPassword,
+        name: values.name,
+        email: values.email,
+        password: values.password,
       });
-      saveRememberedEmail(cleanEmail);
+      saveRememberedEmail(values.email);
       setRememberedEmails(loadRememberedEmails());
-      setLoginEmail(cleanEmail);
+      loginForm.setValue("email", values.email);
       onAuthSuccess(
-        extractUser(result) || { name: signupName.trim(), email: cleanEmail },
+        extractUser(result) || { name: values.name, email: values.email },
       );
     } catch (submitError) {
-      setError(submitError?.message || "Gagal mendaftar. Silakan coba lagi.");
-    } finally {
-      setIsSubmitting(false);
+      signupForm.setError("root", {
+        message: submitError?.message || "Gagal mendaftar. Silakan coba lagi.",
+      });
     }
   };
 
@@ -194,55 +185,98 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
             >
               <h2 className="text-2xl font-bold text-white mb-3">Login</h2>
 
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
-                <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
-                  <FiMail
-                    className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
-                    size={14}
-                  />
-                  <input
-                    type="email"
-                    value={loginEmail}
-                    onChange={(e) => setLoginEmail(e.target.value)}
-                    placeholder="Email Address"
-                    className="w-full pl-6 pr-2 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
-                  />
+              <form
+                noValidate
+                onSubmit={loginForm.handleSubmit(onLoginSubmit)}
+                className="space-y-4"
+              >
+                <div>
+                  <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
+                    <FiMail
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
+                      size={14}
+                    />
+                    <Controller
+                      control={loginForm.control}
+                      name="email"
+                      render={({ field }) => (
+                        <input
+                          type="email"
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            loginForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Email Address"
+                          aria-invalid={Boolean(loginErrors.email)}
+                          className="w-full pl-6 pr-2 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        />
+                      )}
+                    />
+                  </div>
+                  {loginErrors.email && (
+                    <p role="alert" className="text-[11px] text-red-300 mt-1">
+                      {loginErrors.email.message}
+                    </p>
+                  )}
                 </div>
 
-                <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
-                  <FiLock
-                    className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
-                    size={14}
-                  />
-                  <input
-                    type={showLoginPass ? "text" : "password"}
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Password"
-                    className="w-full pl-6 pr-11 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPass((p) => !p)}
-                    aria-label={
-                      showLoginPass
-                        ? "Sembunyikan password"
-                        : "Tampilkan password"
-                    }
-                    aria-pressed={showLoginPass}
-                    className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/55 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                <div>
+                  <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
+                    <FiLock
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
+                      size={14}
+                    />
+                    <Controller
+                      control={loginForm.control}
+                      name="password"
+                      render={({ field }) => (
+                        <input
+                          type={showLoginPass ? "text" : "password"}
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            loginForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Password"
+                          aria-invalid={Boolean(loginErrors.password)}
+                          className="w-full pl-6 pr-11 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        />
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPass((p) => !p)}
+                      aria-label={
+                        showLoginPass
+                          ? "Sembunyikan password"
+                          : "Tampilkan password"
+                      }
+                      aria-pressed={showLoginPass}
+                      className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/55 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                    >
+                      {showLoginPass ? (
+                        <FiEyeOff size={16} />
+                      ) : (
+                        <FiEye size={16} />
+                      )}
+                    </button>
+                  </div>
+                  {loginErrors.password && (
+                    <p role="alert" className="text-[11px] text-red-300 mt-1">
+                      {loginErrors.password.message}
+                    </p>
+                  )}
+                </div>
+
+                {loginErrors.root && mode === "signin" && (
+                  <p
+                    role="alert"
+                    className="text-[11px] text-red-300 bg-red-500/15 border border-red-400/25 rounded-lg px-3 py-1.5"
                   >
-                    {showLoginPass ? (
-                      <FiEyeOff size={16} />
-                    ) : (
-                      <FiEye size={16} />
-                    )}
-                  </button>
-                </div>
-
-                {error && mode === "signin" && (
-                  <p className="text-[11px] text-red-300 bg-red-500/15 border border-red-400/25 rounded-lg px-3 py-1.5">
-                    {error}
+                    {loginErrors.root.message}
                   </p>
                 )}
 
@@ -287,69 +321,130 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
               <h2 className="text-2xl font-bold text-white mb-4">
                 Create Account
               </h2>
-              <form onSubmit={handleSignupSubmit} className="space-y-3.5">
-                <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
-                  <FiUser
-                    className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
-                    size={14}
-                  />
-                  <input
-                    type="text"
-                    value={signupName}
-                    onChange={(e) => setSignupName(e.target.value)}
-                    placeholder="Full Name"
-                    className="w-full pl-6 pr-2 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
-                  />
+              <form
+                noValidate
+                onSubmit={signupForm.handleSubmit(onSignupSubmit)}
+                className="space-y-3.5"
+              >
+                <div>
+                  <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
+                    <FiUser
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
+                      size={14}
+                    />
+                    <Controller
+                      control={signupForm.control}
+                      name="name"
+                      render={({ field }) => (
+                        <input
+                          type="text"
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            signupForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Full Name"
+                          aria-invalid={Boolean(signupErrors.name)}
+                          className="w-full pl-6 pr-2 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        />
+                      )}
+                    />
+                  </div>
+                  {signupErrors.name && (
+                    <p role="alert" className="text-[11px] text-red-300 mt-1">
+                      {signupErrors.name.message}
+                    </p>
+                  )}
                 </div>
 
-                <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
-                  <FiMail
-                    className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
-                    size={14}
-                  />
-                  <input
-                    type="email"
-                    value={signupEmail}
-                    onChange={(e) => setSignupEmail(e.target.value)}
-                    placeholder="Email Address"
-                    className="w-full pl-6 pr-2 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
-                  />
+                <div>
+                  <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
+                    <FiMail
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
+                      size={14}
+                    />
+                    <Controller
+                      control={signupForm.control}
+                      name="email"
+                      render={({ field }) => (
+                        <input
+                          type="email"
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            signupForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Email Address"
+                          aria-invalid={Boolean(signupErrors.email)}
+                          className="w-full pl-6 pr-2 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        />
+                      )}
+                    />
+                  </div>
+                  {signupErrors.email && (
+                    <p role="alert" className="text-[11px] text-red-300 mt-1">
+                      {signupErrors.email.message}
+                    </p>
+                  )}
                 </div>
 
-                <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
-                  <FiLock
-                    className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
-                    size={14}
-                  />
-                  <input
-                    type={showSignupPass ? "text" : "password"}
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="Create Password"
-                    className="w-full pl-6 pr-11 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSignupPass((p) => !p)}
-                    aria-label={
-                      showSignupPass
-                        ? "Sembunyikan password"
-                        : "Tampilkan password"
-                    }
-                    aria-pressed={showSignupPass}
-                    className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/55 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                <div>
+                  <div className="relative border-b border-white/25 focus-within:border-[#ef9c44] transition-colors pb-1.5">
+                    <FiLock
+                      className="absolute left-0 top-1/2 -translate-y-1/2 text-white/45"
+                      size={14}
+                    />
+                    <Controller
+                      control={signupForm.control}
+                      name="password"
+                      render={({ field }) => (
+                        <input
+                          type={showSignupPass ? "text" : "password"}
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            signupForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Create Password"
+                          aria-invalid={Boolean(signupErrors.password)}
+                          className="w-full pl-6 pr-11 py-1 bg-transparent text-xs sm:text-sm text-white placeholder:text-white/40 focus:outline-none"
+                        />
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSignupPass((p) => !p)}
+                      aria-label={
+                        showSignupPass
+                          ? "Sembunyikan password"
+                          : "Tampilkan password"
+                      }
+                      aria-pressed={showSignupPass}
+                      className="absolute right-0 top-1/2 -translate-y-1/2 z-20 flex h-9 w-9 items-center justify-center rounded-full text-white/55 hover:text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                    >
+                      {showSignupPass ? (
+                        <FiEyeOff size={16} />
+                      ) : (
+                        <FiEye size={16} />
+                      )}
+                    </button>
+                  </div>
+                  {signupErrors.password && (
+                    <p role="alert" className="text-[11px] text-red-300 mt-1">
+                      {signupErrors.password.message}
+                    </p>
+                  )}
+                </div>
+
+                {signupErrors.root && mode === "signup" && (
+                  <p
+                    role="alert"
+                    className="text-[11px] text-red-300 bg-red-500/15 border border-red-400/25 rounded-lg px-3 py-1.5"
                   >
-                    {showSignupPass ? (
-                      <FiEyeOff size={16} />
-                    ) : (
-                      <FiEye size={16} />
-                    )}
-                  </button>
-                </div>
-
-                {error && mode === "signup" && (
-                  <p className="text-[11px] text-red-300 bg-red-500/15 border border-red-400/25 rounded-lg px-3 py-1.5">
-                    {error}
+                    {signupErrors.root.message}
                   </p>
                 )}
 
@@ -477,7 +572,11 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
             </div>
 
             {mode === "signin" ? (
-              <form onSubmit={handleLoginSubmit} className="space-y-4">
+              <form
+                noValidate
+                onSubmit={loginForm.handleSubmit(onLoginSubmit)}
+                className="space-y-4"
+              >
                 <h2 className="text-xl font-bold text-white">Login</h2>
                 {rememberedEmails.length > 0 && (
                   <div>
@@ -490,11 +589,13 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
                           key={email}
                           type="button"
                           onClick={() => {
-                            setLoginEmail(email);
-                            setError("");
+                            loginForm.setValue("email", email, {
+                              shouldValidate: true,
+                            });
+                            loginForm.clearErrors("root");
                           }}
                           className={`px-2.5 py-1 rounded-full text-[10.5px] border cursor-pointer ${
-                            loginEmail.toLowerCase() === email
+                            currentLoginEmail.toLowerCase() === email
                               ? "bg-[#e88a2e]/25 border-[#ef9c44] text-[#ffd49e]"
                               : "bg-white/[0.06] border-white/15 text-white/75"
                           }`}
@@ -505,40 +606,80 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
                     </div>
                   </div>
                 )}
-                <input
-                  type="email"
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="Email Address"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                />
-                <div className="relative">
-                  <input
-                    type={showLoginPass ? "text" : "password"}
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="Password"
-                    className="w-full pl-3.5 pr-12 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowLoginPass((p) => !p)}
-                    aria-label={
-                      showLoginPass
-                        ? "Sembunyikan password"
-                        : "Tampilkan password"
-                    }
-                    aria-pressed={showLoginPass}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/60 hover:text-white active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
-                  >
-                    {showLoginPass ? (
-                      <FiEyeOff size={18} />
-                    ) : (
-                      <FiEye size={18} />
+                <div>
+                  <Controller
+                    control={loginForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <input
+                        type="email"
+                        value={field.value}
+                        onChange={(e) => {
+                          field.onChange(e);
+                          loginForm.clearErrors("root");
+                        }}
+                        onBlur={field.onBlur}
+                        placeholder="Email Address"
+                        aria-invalid={Boolean(loginErrors.email)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                      />
                     )}
-                  </button>
+                  />
+                  {loginErrors.email && (
+                    <p role="alert" className="text-xs text-red-300 mt-1">
+                      {loginErrors.email.message}
+                    </p>
+                  )}
                 </div>
-                {error && <p className="text-xs text-red-300">{error}</p>}
+                <div>
+                  <div className="relative">
+                    <Controller
+                      control={loginForm.control}
+                      name="password"
+                      render={({ field }) => (
+                        <input
+                          type={showLoginPass ? "text" : "password"}
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            loginForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Password"
+                          aria-invalid={Boolean(loginErrors.password)}
+                          className="w-full pl-3.5 pr-12 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                        />
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowLoginPass((p) => !p)}
+                      aria-label={
+                        showLoginPass
+                          ? "Sembunyikan password"
+                          : "Tampilkan password"
+                      }
+                      aria-pressed={showLoginPass}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/60 hover:text-white active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                    >
+                      {showLoginPass ? (
+                        <FiEyeOff size={18} />
+                      ) : (
+                        <FiEye size={18} />
+                      )}
+                    </button>
+                  </div>
+                  {loginErrors.password && (
+                    <p role="alert" className="text-xs text-red-300 mt-1">
+                      {loginErrors.password.message}
+                    </p>
+                  )}
+                </div>
+                {loginErrors.root && (
+                  <p role="alert" className="text-xs text-red-300">
+                    {loginErrors.root.message}
+                  </p>
+                )}
                 <button
                   type="submit"
                   disabled={isSubmitting}
@@ -548,49 +689,111 @@ function AuthPage({ initialMode = "signin", onBack, onAuthSuccess }) {
                 </button>
               </form>
             ) : (
-              <form onSubmit={handleSignupSubmit} className="space-y-3.5">
+              <form
+                noValidate
+                onSubmit={signupForm.handleSubmit(onSignupSubmit)}
+                className="space-y-3.5"
+              >
                 <h2 className="text-xl font-bold text-white">Create Account</h2>
-                <input
-                  type="text"
-                  value={signupName}
-                  onChange={(e) => setSignupName(e.target.value)}
-                  placeholder="Full Name"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                />
-                <input
-                  type="email"
-                  value={signupEmail}
-                  onChange={(e) => setSignupEmail(e.target.value)}
-                  placeholder="Email Address"
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                />
-                <div className="relative">
-                  <input
-                    type={showSignupPass ? "text" : "password"}
-                    value={signupPassword}
-                    onChange={(e) => setSignupPassword(e.target.value)}
-                    placeholder="Create Password"
-                    className="w-full pl-3.5 pr-12 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowSignupPass((p) => !p)}
-                    aria-label={
-                      showSignupPass
-                        ? "Sembunyikan password"
-                        : "Tampilkan password"
-                    }
-                    aria-pressed={showSignupPass}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/60 hover:text-white active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
-                  >
-                    {showSignupPass ? (
-                      <FiEyeOff size={18} />
-                    ) : (
-                      <FiEye size={18} />
+                <div>
+                  <Controller
+                    control={signupForm.control}
+                    name="name"
+                    render={({ field }) => (
+                      <input
+                        type="text"
+                        value={field.value}
+                        onChange={(e) => {
+                          field.onChange(e);
+                          signupForm.clearErrors("root");
+                        }}
+                        onBlur={field.onBlur}
+                        placeholder="Full Name"
+                        aria-invalid={Boolean(signupErrors.name)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                      />
                     )}
-                  </button>
+                  />
+                  {signupErrors.name && (
+                    <p role="alert" className="text-xs text-red-300 mt-1">
+                      {signupErrors.name.message}
+                    </p>
+                  )}
                 </div>
-                {error && <p className="text-xs text-red-300">{error}</p>}
+                <div>
+                  <Controller
+                    control={signupForm.control}
+                    name="email"
+                    render={({ field }) => (
+                      <input
+                        type="email"
+                        value={field.value}
+                        onChange={(e) => {
+                          field.onChange(e);
+                          signupForm.clearErrors("root");
+                        }}
+                        onBlur={field.onBlur}
+                        placeholder="Email Address"
+                        aria-invalid={Boolean(signupErrors.email)}
+                        className="w-full px-3.5 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                      />
+                    )}
+                  />
+                  {signupErrors.email && (
+                    <p role="alert" className="text-xs text-red-300 mt-1">
+                      {signupErrors.email.message}
+                    </p>
+                  )}
+                </div>
+                <div>
+                  <div className="relative">
+                    <Controller
+                      control={signupForm.control}
+                      name="password"
+                      render={({ field }) => (
+                        <input
+                          type={showSignupPass ? "text" : "password"}
+                          value={field.value}
+                          onChange={(e) => {
+                            field.onChange(e);
+                            signupForm.clearErrors("root");
+                          }}
+                          onBlur={field.onBlur}
+                          placeholder="Create Password"
+                          aria-invalid={Boolean(signupErrors.password)}
+                          className="w-full pl-3.5 pr-12 py-2.5 rounded-xl bg-white/[0.06] border border-white/15 text-sm text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44]"
+                        />
+                      )}
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowSignupPass((p) => !p)}
+                      aria-label={
+                        showSignupPass
+                          ? "Sembunyikan password"
+                          : "Tampilkan password"
+                      }
+                      aria-pressed={showSignupPass}
+                      className="absolute right-2 top-1/2 -translate-y-1/2 z-20 flex h-10 w-10 items-center justify-center rounded-full text-white/60 hover:text-white active:scale-95 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#ef9c44]/70 cursor-pointer transition-colors"
+                    >
+                      {showSignupPass ? (
+                        <FiEyeOff size={18} />
+                      ) : (
+                        <FiEye size={18} />
+                      )}
+                    </button>
+                  </div>
+                  {signupErrors.password && (
+                    <p role="alert" className="text-xs text-red-300 mt-1">
+                      {signupErrors.password.message}
+                    </p>
+                  )}
+                </div>
+                {signupErrors.root && (
+                  <p role="alert" className="text-xs text-red-300">
+                    {signupErrors.root.message}
+                  </p>
+                )}
                 <button
                   type="submit"
                   disabled={isSubmitting}

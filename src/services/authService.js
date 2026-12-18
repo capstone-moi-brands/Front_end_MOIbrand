@@ -23,4 +23,10 @@ export const authApi = {
       setAuthToken("");
     }
   },
+  listHrAccounts: () => apiRequest("/api/auth/hr-accounts"),
+  createHrAccount: (payload) =>
+    apiRequest("/api/auth/hr-accounts", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    }),
 };

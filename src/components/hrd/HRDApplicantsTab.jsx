@@ -1,5 +1,7 @@
-import { useId, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
+import { useForm, useWatch } from 'react-hook-form';
+import { zodResolver } from '@hookform/resolvers/zod';
 import {
   FiAlertTriangle,
   FiArrowLeft,
@@ -32,6 +34,7 @@ import {
 import { normalizeScreeningResult, resolveUploadUrl } from '../../services/api';
 import { getDefaultHrdNoteForStatus } from '../../services/statusMap';
 import { useTheme } from '../../context/ThemeContext';
+import { applicantNoteSchema } from '../../schemas/hrdSchema';
 
 // Status awal yang ditetapkan otomatis oleh screening AI saat lamaran dikirim.
 // HRD hanya melihatnya sebagai badge informasi dan tidak dapat memilih atau
@@ -174,9 +177,23 @@ function HRDApplicantsTab({
     : '';
 
   const [noteDrafts, setNoteDrafts] = useState({});
-  const noteDraft = activeApplicant
+  const activeDraftValue = activeApplicant
     ? (noteDrafts[noteDraftKey] ?? statusDefaultNote)
     : '';
+
+  const noteForm = useForm({
+    resolver: zodResolver(applicantNoteSchema),
+    defaultValues: { note: activeDraftValue },
+  });
+
+  useEffect(() => {
+    noteForm.reset({ note: activeDraftValue });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [noteDraftKey, statusDefaultNote]);
+
+  const noteDraft =
+    useWatch({ control: noteForm.control, name: 'note' }) ?? '';
+  const noteErrors = noteForm.formState.errors;
 
   const setNoteDraft = (val) => {
     if (!noteDraftKey) return;
@@ -321,12 +338,11 @@ function HRDApplicantsTab({
     }
   };
 
-  const handleSubmitNote = (e) => {
-    e.preventDefault();
-    if (!activeApplicant || !noteDraft.trim()) return;
-    const text = noteDraft.trim();
-    onSendApplicantNote(activeApplicant.id, text);
-    setNoteDrafts((prev) => ({ ...prev, [noteDraftKey]: text }));
+  const onSubmitNote = (values) => {
+    if (!activeApplicant) return;
+    onSendApplicantNote(activeApplicant.id, values.note);
+    setNoteDrafts((prev) => ({ ...prev, [noteDraftKey]: values.note }));
+    noteForm.reset({ note: values.note });
   };
 
   // Tampilan awal saat HR menekan "Pelamar Masuk": Divisi & Brand untuk memilih loker terlebih dahulu.
@@ -922,7 +938,8 @@ function HRDApplicantsTab({
 
               {/* Kirim Info / Catatan Real-Time ke Pelamar */}
               <form
-                onSubmit={handleSubmitNote}
+                noValidate
+                onSubmit={noteForm.handleSubmit(onSubmitNote)}
                 className="pt-4 border-t border-white/10 space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
@@ -960,9 +977,11 @@ function HRDApplicantsTab({
                 <div className="flex items-center gap-2">
                   <input
                     type="text"
-                    value={noteDraft}
                     disabled={isNoteSaving}
-                    onChange={(e) => setNoteDraft(e.target.value)}
+                    aria-invalid={Boolean(noteErrors.note)}
+                    {...noteForm.register('note', {
+                      onChange: (e) => setNoteDraft(e.target.value),
+                    })}
                     placeholder="Tulis info wawancara atau catatan hasil review untuk pelamar..."
                     className="flex-1 px-3.5 py-2 rounded-full bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/40 focus:outline-none focus:border-[#ef9c44] disabled:opacity-60"
                   />
@@ -979,6 +998,11 @@ function HRDApplicantsTab({
                     {isNoteSaving ? 'Mengirim…' : 'Kirim Info'}
                   </button>
                 </div>
+                {noteErrors.note && (
+                  <p role="alert" className="text-[11px] text-rose-300 pl-2">
+                    {noteErrors.note.message}
+                  </p>
+                )}
               </form>
             </>
           )}

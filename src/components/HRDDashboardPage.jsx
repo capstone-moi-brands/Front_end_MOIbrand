@@ -932,9 +932,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 user={user}
                 sidebarExpanded={sidebarExpanded}
                 onToggleSidebar={() => setSidebarExpanded((prev) => !prev)}
-                onResetVacancies={handleResetVacancies}
-                onOpenApplicantPortal={onOpenApplicantPortal}
-                stats={stats}
+                onNotify={showSavedNotice}
               />
             )}
           </motion.div>
