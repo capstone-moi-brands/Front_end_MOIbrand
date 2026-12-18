@@ -69,11 +69,12 @@ export function extractUser(result) {
   return result?.user || result?.data?.user || result?.data || result || null;
 }
 
-// Backend returns relative paths like "/uploads/cv/x.pdf"; absolute URLs pass through.
+// Backend returns relative paths like "/uploads/cv/x.pdf" or object storage URLs.
 export function resolveUploadUrl(url) {
   const value = typeof url === "string" ? url.trim() : "";
   if (!value) return "";
-  if (/^https?:\/\//i.test(value)) return value;
+  if (/^https?:\/\//i.test(value) || /^data:image\//i.test(value)) return value;
   if (value.startsWith("/")) return value;
+  if (/^uploads\//i.test(value)) return `/${value}`;
   return "";
 }

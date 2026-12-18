@@ -1,5 +1,14 @@
 import { useState, useRef, useEffect, useId } from 'react';
 import { addApplication } from '../data/jobs';
+import {
+  clearApplyDraft,
+  loadApplyDraft,
+  loadApplyResumeAsync,
+  loadApplyResumeSync,
+  removeApplyResume,
+  saveApplyDraft,
+  saveApplyResume,
+} from '../data/applyDraft';
 import { applicationsApi, profileApi, extractUser, resolveUploadUrl } from '../services/api';
 import { useTheme } from '../context/ThemeContext';
 import ThemeSwitch from './ThemeSwitch';
@@ -110,8 +119,21 @@ function JobApplyPage({
   const fieldIdPrefix = useId();
   const stepHeadingRef = useRef(null);
   const shouldFocusHeadingRef = useRef(false);
-  const dirtyProfileFieldsRef = useRef(new Set());
-  const [step, setStep] = useState(0);
+  const [initialSnapshot] = useState(() => {
+    const draft = loadApplyDraft(user, job?.id);
+    const resume = loadApplyResumeSync(user, job?.id);
+    return {
+      draft,
+      resume,
+      dirtyFields: draft?.dirtyProfileFields || [],
+    };
+  });
+  const dirtyProfileFieldsRef = useRef(new Set(initialSnapshot.dirtyFields));
+  const hasPersistedDraftRef = useRef(Boolean(initialSnapshot.draft));
+  const resumeOpIdRef = useRef(0);
+  const submittedRef = useRef(false);
+
+  const [step, setStep] = useState(() => initialSnapshot.draft?.step ?? 0);
   const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState('');
@@ -122,14 +144,53 @@ function JobApplyPage({
   const [blockedAlreadyApplied, setBlockedAlreadyApplied] = useState(Boolean(alreadyApplied));
   const isAlreadyApplied = blockedAlreadyApplied || Boolean(alreadyApplied);
 
-  // Applicant profile & contact data (synced from signed-in account, without fake defaults)
-  const [applicantName, setApplicantName] = useState(() => (user?.name || '').trim());
-  const [applicantLocation, setApplicantLocation] = useState(() => (user?.location || '').trim());
-  const [applicantPhone, setApplicantPhone] = useState(() => (user?.phone || '').trim());
+  // Applicant profile & contact data (synced from signed-in account, with draft fallback)
+  const [applicantName, setApplicantName] = useState(() => {
+    if (
+      initialSnapshot.dirtyFields.includes('name') &&
+      typeof initialSnapshot.draft?.profile?.applicantName === 'string'
+    ) {
+      return initialSnapshot.draft.profile.applicantName;
+    }
+    return (user?.name || '').trim();
+  });
+  const [applicantLocation, setApplicantLocation] = useState(() => {
+    if (
+      initialSnapshot.dirtyFields.includes('location') &&
+      typeof initialSnapshot.draft?.profile?.applicantLocation === 'string'
+    ) {
+      return initialSnapshot.draft.profile.applicantLocation;
+    }
+    return (user?.location || '').trim();
+  });
+  const [applicantPhone, setApplicantPhone] = useState(() => {
+    if (
+      initialSnapshot.dirtyFields.includes('phone') &&
+      typeof initialSnapshot.draft?.profile?.applicantPhone === 'string'
+    ) {
+      return initialSnapshot.draft.profile.applicantPhone;
+    }
+    return (user?.phone || '').trim();
+  });
   const [applicantEmail, setApplicantEmail] = useState(() => (user?.email || '').trim());
   const [editingBanner, setEditingBanner] = useState(() => {
-    const phoneDigits = String(user?.phone || '').replace(/\D/g, '');
-    return !(user?.name || '').trim() || !(user?.location || '').trim() || phoneDigits.length < 8;
+    const initName =
+      initialSnapshot.dirtyFields.includes('name') &&
+      typeof initialSnapshot.draft?.profile?.applicantName === 'string'
+        ? initialSnapshot.draft.profile.applicantName
+        : (user?.name || '').trim();
+    const initLoc =
+      initialSnapshot.dirtyFields.includes('location') &&
+      typeof initialSnapshot.draft?.profile?.applicantLocation === 'string'
+        ? initialSnapshot.draft.profile.applicantLocation
+        : (user?.location || '').trim();
+    const initPhone =
+      initialSnapshot.dirtyFields.includes('phone') &&
+      typeof initialSnapshot.draft?.profile?.applicantPhone === 'string'
+        ? initialSnapshot.draft.profile.applicantPhone
+        : (user?.phone || '').trim();
+    const phoneDigits = String(initPhone).replace(/\D/g, '');
+    return !initName.trim() || !initLoc.trim() || phoneDigits.length < 8;
   });
 
   // Step 1: Lengkapi Profil (Onboarding & Profil Pelamar)
@@ -137,7 +198,15 @@ function JobApplyPage({
   const [profilePhoto, setProfilePhoto] = useState(() => resolveUploadUrl(user?.avatarUrl));
   const [profilePhotoFile, setProfilePhotoFile] = useState(null);
   const [photoError, setPhotoError] = useState('');
-  const [freshGrad, setFreshGrad] = useState(() => Boolean(user?.isFreshGraduate));
+  const [freshGrad, setFreshGrad] = useState(() => {
+    if (
+      initialSnapshot.dirtyFields.includes('freshGrad') &&
+      typeof initialSnapshot.draft?.profile?.freshGrad === 'boolean'
+    ) {
+      return initialSnapshot.draft.profile.freshGrad;
+    }
+    return Boolean(user?.isFreshGraduate);
+  });
   const [careerPos, setCareerPos] = useState('');
   const [careerCompany, setCareerCompany] = useState('');
   const [careerStartMonth, setCareerStartMonth] = useState('Bulan');
@@ -146,37 +215,69 @@ function JobApplyPage({
   const [careerEndYear, setCareerEndYear] = useState('Tahun');
   const [stillWorking, setStillWorking] = useState(false);
   const [careerDesc, setCareerDesc] = useState('');
-  const [careers, setCareers] = useState(() => normalizeCareerList(user?.careerHistory));
+  const [careers, setCareers] = useState(() => {
+    if (initialSnapshot.dirtyFields.includes('careers')) {
+      return normalizeCareerList(initialSnapshot.draft?.profile?.careers);
+    }
+    return normalizeCareerList(user?.careerHistory);
+  });
 
   const [showEduForm, setShowEduForm] = useState(false);
   const [eduInput, setEduInput] = useState('');
-  const [educations, setEducations] = useState(() => normalizeStringList(user?.education));
+  const [educations, setEducations] = useState(() => {
+    if (initialSnapshot.dirtyFields.includes('educations')) {
+      return normalizeStringList(initialSnapshot.draft?.profile?.educations);
+    }
+    return normalizeStringList(user?.education);
+  });
 
   const [showCertForm, setShowCertForm] = useState(false);
   const [certInput, setCertInput] = useState('');
-  const [certificates, setCertificates] = useState(() => normalizeStringList(user?.certifications));
+  const [certificates, setCertificates] = useState(() => {
+    if (initialSnapshot.dirtyFields.includes('certificates')) {
+      return normalizeStringList(initialSnapshot.draft?.profile?.certificates);
+    }
+    return normalizeStringList(user?.certifications);
+  });
 
   const [skillInput, setSkillInput] = useState('');
-  const [skills, setSkills] = useState(() => normalizeStringList(user?.skills));
+  const [skills, setSkills] = useState(() => {
+    if (initialSnapshot.dirtyFields.includes('skills')) {
+      return normalizeStringList(initialSnapshot.draft?.profile?.skills);
+    }
+    return normalizeStringList(user?.skills);
+  });
 
   // Step 2: AI Screening Consent & Pilih dokumen
   // Screening AI bersifat wajib untuk semua pelamar, sehingga pilihan dikunci ke
   // 'agree' (tanpa opsi opt-out / review manual oleh tim HR).
   const [aiScreeningChoice] = useState('agree');
-  const [aiScreeningAgreed, setAiScreeningAgreed] = useState(false);
+  const [aiScreeningAgreed, setAiScreeningAgreed] = useState(() =>
+    Boolean(initialSnapshot.draft?.aiScreeningAgreed)
+  );
   const [showAiProcessModal, setShowAiProcessModal] = useState(false);
   const resumeInputRef = useRef(null);
-  // Tanpa nama file default: CV dianggap terlampir hanya bila File PDF asli benar-benar dipilih.
-  const [resumeFileName, setResumeFileName] = useState('');
-  const [resumeFile, setResumeFile] = useState(null);
+  // Tanpa nama file default: CV dianggap terlampir hanya bila File PDF asli benar-benar dipilih / dipulihkan.
+  const [resumeFileName, setResumeFileName] = useState(() =>
+    initialSnapshot.resume instanceof File ? initialSnapshot.resume.name : ''
+  );
+  const [resumeFile, setResumeFile] = useState(() =>
+    initialSnapshot.resume instanceof File ? initialSnapshot.resume : null
+  );
   // Surat lamaran kini hanya satu metode: ditulis manual pada textarea (tanpa opsi unggah
   // berkas lagi), sehingga tidak ada state file/opsi unggah yang perlu disimpan.
-  const [coverText, setCoverText] = useState('');
+  const [coverText, setCoverText] = useState(() => initialSnapshot.draft?.coverText ?? '');
 
   // Step 3: Jawab pertanyaan perusahaan MOI brand
-  const [expectedSalary, setExpectedSalary] = useState('');
-  const [qualification, setQualification] = useState('');
-  const [willingness, setWillingness] = useState([]);
+  const [expectedSalary, setExpectedSalary] = useState(
+    () => initialSnapshot.draft?.expectedSalary ?? ''
+  );
+  const [qualification, setQualification] = useState(
+    () => initialSnapshot.draft?.qualification ?? ''
+  );
+  const [willingness, setWillingness] = useState(() =>
+    Array.isArray(initialSnapshot.draft?.willingness) ? initialSnapshot.draft.willingness : []
+  );
 
   // Validation error states
   const [stepErrors, setStepErrors] = useState({});
@@ -186,7 +287,9 @@ function JobApplyPage({
   const [skillError, setSkillError] = useState('');
 
   // Step 4: Review & Submit
-  const [agreed, setAgreed] = useState(true);
+  const [agreed, setAgreed] = useState(() =>
+    typeof initialSnapshot.draft?.agreed === 'boolean' ? initialSnapshot.draft.agreed : true
+  );
 
   const markProfileDirty = (field) => {
     dirtyProfileFieldsRef.current.add(field);
@@ -197,6 +300,90 @@ function JobApplyPage({
     shouldFocusHeadingRef.current = false;
     stepHeadingRef.current?.focus();
   }, [step]);
+
+  // Pulihkan berkas CV PDF dari IndexedDB bila sebelumnya melebihi kuota localStorage.
+  useEffect(() => {
+    if (initialSnapshot.resume instanceof File) return;
+    let active = true;
+    const opId = resumeOpIdRef.current;
+
+    loadApplyResumeAsync(user, job?.id).then((file) => {
+      if (!active || submittedRef.current) return;
+      if (resumeOpIdRef.current !== opId) return;
+      if (file instanceof File) {
+        setResumeFile(file);
+        setResumeFileName(file.name);
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Simpan otomatis progres stepper & isian form lamaran (khususnya Step 2, 3, 4) ke localStorage.
+  useEffect(() => {
+    if (submitted) return;
+    const dirtyList = Array.from(dirtyProfileFieldsRef.current);
+    const hasDraftContent =
+      step > 0 ||
+      dirtyList.length > 0 ||
+      aiScreeningAgreed ||
+      Boolean(resumeFileName) ||
+      Boolean(coverText) ||
+      Boolean(expectedSalary) ||
+      Boolean(qualification) ||
+      willingness.length > 0 ||
+      agreed === false;
+
+    if (!hasPersistedDraftRef.current && !hasDraftContent) return;
+    hasPersistedDraftRef.current = true;
+
+    saveApplyDraft(user, job?.id, {
+      step,
+      dirtyProfileFields: dirtyList,
+      profile: dirtyList.length
+        ? {
+            applicantName,
+            applicantLocation,
+            applicantPhone,
+            freshGrad,
+            careers,
+            educations,
+            certificates,
+            skills,
+          }
+        : null,
+      aiScreeningAgreed,
+      resumeFileName,
+      coverText,
+      expectedSalary,
+      qualification,
+      willingness,
+      agreed,
+    });
+  }, [
+    user,
+    job?.id,
+    submitted,
+    step,
+    applicantName,
+    applicantLocation,
+    applicantPhone,
+    freshGrad,
+    careers,
+    educations,
+    certificates,
+    skills,
+    aiScreeningAgreed,
+    resumeFileName,
+    coverText,
+    expectedSalary,
+    qualification,
+    willingness,
+    agreed,
+  ]);
 
   useEffect(() => {
     let active = true;
@@ -419,15 +606,24 @@ function JobApplyPage({
       if (resumeInputRef.current) resumeInputRef.current.value = '';
       return;
     }
+    const opId = (resumeOpIdRef.current += 1);
     setResumeFile(file);
     setResumeFileName(file.name);
     setStepErrors((prev) => ({ ...prev, resume: '' }));
+    saveApplyResume(
+      user,
+      job?.id,
+      file,
+      () => resumeOpIdRef.current === opId && !submittedRef.current
+    );
   };
 
   const handleRemoveResume = () => {
+    resumeOpIdRef.current += 1;
     setResumeFileName('');
     setResumeFile(null);
     if (resumeInputRef.current) resumeInputRef.current.value = '';
+    removeApplyResume(user, job?.id);
   };
 
   const goToStep = (nextStep) => {
@@ -532,6 +728,7 @@ function JobApplyPage({
           }
           onProfileUpdated?.(updatedUser);
         }
+        dirtyProfileFieldsRef.current.clear();
       } catch (err) {
         if (err?.status && err.status !== 401) {
           setProfileSaveError(
@@ -649,6 +846,9 @@ function JobApplyPage({
 
     // Catat lokal untuk sinkronisasi portal pelamar & dashboard HRD.
     addApplication(localPayload);
+    resumeOpIdRef.current += 1;
+    submittedRef.current = true;
+    clearApplyDraft(user, job?.id);
     setSubmitting(false);
     setSubmitted(true);
   };

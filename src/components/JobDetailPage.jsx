@@ -34,6 +34,7 @@ function JobDetailPage({
   job,
   alreadyApplied = false,
   isBookmarked = false,
+  isHrd = false,
   onToggleBookmark,
   onBack,
   onStartApply,
@@ -42,7 +43,7 @@ function JobDetailPage({
   const priorityInfo = PRIORITY_META[job.priority] || PRIORITY_META.new;
   const isAvailable = isVacancyPublished(job);
   const isApplied = Boolean(alreadyApplied);
-  const canApply = isAvailable && !isApplied;
+  const canApply = isAvailable && !isApplied && !isHrd;
 
   return (
     <div className="relative min-h-screen w-full bg-[#080b06] text-white overflow-x-hidden">
@@ -140,6 +141,11 @@ function JobDetailPage({
                   Lowongan ini saat ini ditutup atau kuotanya sudah terpenuhi oleh HRD.
                 </p>
               )}
+              {isHrd && (
+                <p className="mt-4 px-3.5 py-2 rounded-xl bg-amber-500/15 border border-amber-400/35 text-xs text-amber-200">
+                  Mode Preview HR — fitur melamar / lamaran cepat dinonaktifkan untuk akun dengan role HR.
+                </p>
+              )}
               {isApplied && (
                 <p className="mt-4 px-3.5 py-2 rounded-xl bg-[#6fb34c]/15 border border-[#6fb34c]/35 text-xs text-[#a7e883]">
                   Kamu sudah melamar lowongan ini. Pantau status lamaran di panel &ldquo;Info HRD&rdquo;.
@@ -150,9 +156,16 @@ function JobDetailPage({
                   type="button"
                   disabled={!canApply}
                   onClick={onStartApply}
+                  title={isHrd ? 'Fitur lamar dinonaktifkan untuk role HR' : undefined}
                   className="btn-orange px-7 py-2.5 rounded-full text-sm font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {isApplied ? 'Sudah Dilamar' : isAvailable ? 'Lamaran Cepat' : 'Lowongan Ditutup'}
+                  {isHrd
+                    ? 'Lamaran Cepat (Khusus Pelamar)'
+                    : isApplied
+                      ? 'Sudah Dilamar'
+                      : isAvailable
+                        ? 'Lamaran Cepat'
+                        : 'Lowongan Ditutup'}
                 </button>
                 <button
                   type="button"

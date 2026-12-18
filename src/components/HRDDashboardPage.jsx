@@ -1,16 +1,6 @@
 import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import {
-  FiAlertCircle,
-  FiArrowLeft,
-  FiBell,
-  FiCheckCircle,
-  FiEye,
-  FiLogOut,
-  FiShield,
-  FiSidebar,
-  FiUser,
-} from 'react-icons/fi';
+import { FiAlertCircle, FiCheckCircle } from 'react-icons/fi';
 import {
   clearJobMeta,
   getDefaultVacancies,
@@ -41,20 +31,9 @@ import HRDOverviewTab from './hrd/HRDOverviewTab';
 import HRDVacanciesTab from './hrd/HRDVacanciesTab';
 import HRDVacancyModal from './hrd/HRDVacancyModal';
 import HRDApplicantsTab from './hrd/HRDApplicantsTab';
-import HRDDivisionsTab from './hrd/HRDDivisionsTab';
 import HRDSettingsTab from './hrd/HRDSettingsTab';
-import { getGlassCapsuleStyle, TAB_STAGE_TRANSITION, V57_EASE } from './hrd/hrdTheme';
+import { TAB_STAGE_TRANSITION, V57_EASE } from './hrd/hrdTheme';
 import { useTheme } from '../context/ThemeContext';
-import ThemeSwitch from './ThemeSwitch';
-import MoiBrandMark from './MoiBrandMark';
-
-const TOP_PILLS = [
-  { id: 'overview', label: 'Ringkasan' },
-  { id: 'vacancies', label: 'Lowongan' },
-  { id: 'applicants', label: 'Pelamar' },
-  { id: 'divisions', label: 'Divisi' },
-  { id: 'settings', label: 'Setelan' },
-];
 
 // Payload lengkap untuk POST/PUT /api/jobs — memuat seluruh field lowongan
 // termasuk kolom database (department, quota, filledQuota, openDate, closeDate,
@@ -89,7 +68,12 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
   const [vacancyFilter, setVacancyFilter] = useState('all'); // 'all' | 'open' | 'closing' | 'urgent' | 'closed' | 'full'
-  const [screeningFilter, setScreeningFilter] = useState('all'); // 'all' | 'agree' | 'opt_out'
+  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'Masuk' | 'Screening' | 'Wawancara' | 'Diterima' | 'Ditolak'
+  const [applicantScope, setApplicantScope] = useState({
+    mode: 'divisions', // 'divisions' | 'job' | 'division' | 'all'
+    division: null,
+    jobId: null,
+  });
   const [selectedApplicantId, setSelectedApplicantId] = useState(
     () => loadApplications()[0]?.id || null
   );
@@ -197,9 +181,43 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   }, [loadFromApi]);
 
   const handleSelectTab = (nextTab) => {
+    if (nextTab === 'applicants') {
+      setActiveTab('applicants');
+      setApplicantScope({ mode: 'divisions', division: null, jobId: null });
+      setSearchQuery('');
+      setStatusFilter('all');
+      return;
+    }
     if (nextTab === activeTab) return;
     setActiveTab(nextTab);
     setSearchQuery('');
+  };
+
+  const handleChangeApplicantScope = (nextScope) => {
+    setApplicantScope(nextScope);
+    setSearchQuery('');
+    setStatusFilter('all');
+
+    if (nextScope.mode === 'job' && nextScope.jobId) {
+      const firstMatch = applications.find((a) => a.jobId === nextScope.jobId);
+      setSelectedApplicantId(firstMatch?.id || null);
+      return;
+    }
+    if (nextScope.mode === 'division' && nextScope.division) {
+      const divJobIds = new Set(
+        vacancies
+          .filter(
+            (v) => String(v.department || v.name || 'Lainnya').trim() === nextScope.division
+          )
+          .map((v) => v.id)
+      );
+      const firstMatch = applications.find((a) => divJobIds.has(a.jobId));
+      setSelectedApplicantId(firstMatch?.id || null);
+      return;
+    }
+    if (nextScope.mode === 'all') {
+      setSelectedApplicantId(applications[0]?.id || null);
+    }
   };
 
   const updateVacancies = (updater, message) => {
@@ -659,10 +677,27 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     });
   }, [vacancies, vacancyFilter, searchQuery]);
 
+  const scopedApplications = useMemo(() => {
+    if (applicantScope.mode === 'job' && applicantScope.jobId) {
+      return applications.filter((a) => a.jobId === applicantScope.jobId);
+    }
+    if (applicantScope.mode === 'division' && applicantScope.division) {
+      const divJobIds = new Set(
+        vacancies
+          .filter(
+            (v) => String(v.department || v.name || 'Lainnya').trim() === applicantScope.division
+          )
+          .map((v) => v.id)
+      );
+      return applications.filter((a) => divJobIds.has(a.jobId));
+    }
+    return applications;
+  }, [applications, vacancies, applicantScope]);
+
   const filteredApplications = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    return applications.filter((a) => {
-      if (screeningFilter !== 'all' && a.aiScreeningChoice !== screeningFilter) return false;
+    return scopedApplications.filter((a) => {
+      if (statusFilter !== 'all' && a.status !== statusFilter) return false;
       if (!q) return true;
       return (
         String(a?.applicantName || '').toLowerCase().includes(q) ||
@@ -670,7 +705,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         String(a?.jobTitle || '').toLowerCase().includes(q)
       );
     });
-  }, [applications, screeningFilter, searchQuery]);
+  }, [scopedApplications, statusFilter, searchQuery]);
 
   return (
     <div className="relative min-h-screen w-full bg-[#080b06] text-white overflow-x-hidden">
@@ -696,129 +731,22 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         style={{ background: isLight ? 'rgba(77, 96, 128, 0.26)' : 'rgba(111, 179, 76, 0.22)' }}
       />
 
-      {/* Top Floating Glass Bar (V57 3-Zone Header) */}
-      <header className="sticky top-0 z-30 bg-[#0b0e08]/65 backdrop-blur-2xl border-b border-white/10">
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-3 flex items-center justify-between gap-3">
-          {/* Left: Back, Sidebar Toggle, Brand */}
-          <div className="flex items-center gap-2 sm:gap-2.5">
-            <button
-              type="button"
-              onClick={onBackHome}
-              className="btn-glass inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer"
-            >
-              <FiArrowLeft size={14} />
-              <span className="hidden sm:inline">Beranda</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setSidebarExpanded((prev) => !prev)}
-              aria-label="Ubah mode sidebar"
-              title={sidebarExpanded ? 'Mode Pill V57' : 'Perluas Sidebar'}
-              className="hidden md:inline-flex btn-glass w-8 h-8 rounded-full items-center justify-center text-white/85 cursor-pointer"
-            >
-              <FiSidebar size={14} />
-            </button>
-
-            <div className="flex items-center gap-2 pl-1">
-              <MoiBrandMark suffix="HRD" size="sm" />
-              <span className="hidden sm:inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-[#6fb34c]/20 border border-[#6fb34c]/35 text-[10px] font-semibold text-[#a7e883]">
-                <FiShield size={10} /> Admin
-              </span>
-            </div>
-          </div>
-
-          {/* Center: V57 Floating Horizontal Pill Switcher */}
-          <nav
-            aria-label="Navigasi cepat tab HRD"
-            style={getGlassCapsuleStyle(isLight)}
-            className="hidden xl:flex items-center gap-1 p-1 rounded-full border border-white/18"
-          >
-            {TOP_PILLS.map((pill) => {
-              const isActive = activeTab === pill.id;
-              return (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => handleSelectTab(pill.id)}
-                  className={`relative px-3.5 py-1.5 rounded-full text-xs font-medium transition-colors cursor-pointer ${
-                    isActive ? 'text-[#12160e] font-semibold' : 'text-white/75 hover:text-white'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="hrdTopPillActive"
-                      transition={{ type: 'spring', stiffness: 420, damping: 32 }}
-                      className="hrd-active-pill absolute inset-0 rounded-full bg-white shadow-sm"
-                    />
-                  )}
-                  <span className={`relative z-10 ${isActive ? 'hrd-active-label' : ''}`}>
-                    {pill.label}
-                  </span>
-                </button>
-              );
-            })}
-          </nav>
-
-          {/* Right: Theme Switch, Notification Bell, Portal Preview, User, Sign Out */}
-          <div className="flex items-center gap-2">
-            <ThemeSwitch size="sm" />
-            <button
-              type="button"
-              onClick={() => handleSelectTab('applicants')}
-              aria-label="Pelamar baru masuk"
-              title="Lihat Pelamar Masuk"
-              className="relative btn-glass w-8 h-8 rounded-full inline-flex items-center justify-center text-white/85 cursor-pointer"
-            >
-              <FiBell size={14} />
-              {stats.newApplicantCount > 0 && (
-                <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#e87d24] text-[9px] font-bold text-white flex items-center justify-center shadow">
-                  {stats.newApplicantCount}
-                </span>
-              )}
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenApplicantPortal}
-              className="btn-glass inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white cursor-pointer"
-            >
-              <FiEye size={13} className="text-[#6fb34c]" />
-              <span className="hidden sm:inline">Preview Portal</span>
-            </button>
-
-            <span className="hidden lg:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs font-medium text-white">
-              <FiUser size={13} className="text-[#ef9c44]" />
-              {user?.email || 'hrd@hrdmoi.com'}
-            </span>
-
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="btn-glass inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-white/90 cursor-pointer"
-            >
-              <FiLogOut size={13} />
-              <span className="hidden sm:inline">Sign Out</span>
-            </button>
-          </div>
-        </div>
-      </header>
-
       {/* Indikator loading / error minimal */}
       {loading && (
-        <div className="fixed top-[68px] right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#131a10]/90 border border-white/20 text-xs text-white/85 backdrop-blur-xl shadow-xl">
+        <div className="fixed top-4 sm:top-6 right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#131a10]/90 border border-white/20 text-xs text-white/85 backdrop-blur-xl shadow-xl">
           <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-[#ef9c44] animate-spin" />
           Memuat data dari server…
         </div>
       )}
       {error && (
-        <div className="fixed top-[68px] left-4 sm:left-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-rose-500/15 border border-rose-400/40 text-xs text-rose-100 backdrop-blur-xl shadow-xl">
+        <div className="fixed top-4 sm:top-6 left-4 sm:left-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-rose-500/15 border border-rose-400/40 text-xs text-rose-100 backdrop-blur-xl shadow-xl">
           {error}
         </div>
       )}
 
       {/* V57 Floating Glassy Sidebar */}
       <HRDSidebar
+        user={user}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
         expanded={sidebarExpanded}
@@ -826,7 +754,9 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         openCount={stats.openCount}
         applicantCount={stats.applicantCount}
         newApplicantCount={stats.newApplicantCount}
+        onBackHome={onBackHome}
         onOpenApplicantPortal={onOpenApplicantPortal}
+        onSignOut={onSignOut}
       />
 
       {/* Saved Toast Notification */}
@@ -837,7 +767,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
             animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -10, scale: 0.94, filter: 'blur(8px)' }}
             transition={{ duration: 0.25, ease: V57_EASE }}
-            className="fixed top-[68px] right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#131a10]/90 border border-[#6fb34c]/45 text-xs text-[#b8f297] backdrop-blur-xl shadow-xl"
+            className="fixed top-4 sm:top-6 right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-4 py-2 rounded-full bg-[#131a10]/90 border border-[#6fb34c]/45 text-xs text-[#b8f297] backdrop-blur-xl shadow-xl"
           >
             <FiCheckCircle size={14} className="text-[#6fb34c]" />
             {savedNotice}
@@ -853,7 +783,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
             animate={{ opacity: 1, y: 0, scale: 1, filter: 'blur(0px)' }}
             exit={{ opacity: 0, y: -10, scale: 0.94, filter: 'blur(8px)' }}
             transition={{ duration: 0.25, ease: V57_EASE }}
-            className="fixed top-[112px] right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-rose-500/15 border border-rose-400/45 text-[11px] text-rose-100 backdrop-blur-xl shadow-xl max-w-[360px]"
+            className="fixed top-16 sm:top-20 right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-4 py-2 rounded-2xl bg-rose-500/15 border border-rose-400/45 text-[11px] text-rose-100 backdrop-blur-xl shadow-xl max-w-[360px]"
           >
             <FiAlertCircle size={14} className="text-rose-300 shrink-0" />
             <span>{actionError}</span>
@@ -863,8 +793,8 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
 
       {/* Main Content Stage with V57 Spatial Blur-Scale-Stagger Tab Transition */}
       <main
-        className={`relative z-10 max-w-[1440px] mx-auto pl-4 pr-4 sm:pl-6 sm:pr-6 lg:pr-8 pt-6 pb-24 md:pb-10 transition-[padding] duration-300 ${
-          sidebarExpanded ? 'md:pl-[252px] lg:pl-[264px]' : 'md:pl-[96px] lg:pl-[108px]'
+        className={`relative z-10 max-w-[1440px] mx-auto pl-4 pr-4 sm:pl-6 sm:pr-6 lg:pr-8 pt-6 sm:pt-8 pb-24 md:pb-10 transition-[padding] duration-300 ${
+          sidebarExpanded ? 'md:pl-[264px] lg:pl-[276px]' : 'md:pl-[96px] lg:pl-[108px]'
         }`}
       >
         <AnimatePresence mode="wait">
@@ -882,6 +812,23 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 applications={applications}
                 onNavigateTab={handleSelectTab}
                 onSelectApplicant={setSelectedApplicantId}
+                onOpenApplicantDetail={(app) => {
+                  if (!app) return;
+                  const matched = vacancies.find((v) => v.id === app.jobId);
+                  setSelectedApplicantId(app.id);
+                  setSearchQuery('');
+                  setStatusFilter('all');
+                  setApplicantScope(
+                    matched
+                      ? {
+                          mode: 'job',
+                          division: String(matched.department || matched.name || 'Lainnya').trim(),
+                          jobId: matched.id,
+                        }
+                      : { mode: 'all', division: null, jobId: null }
+                  );
+                  setActiveTab('applicants');
+                }}
                 onSendBroadcast={handleSendBroadcast}
               />
             )}
@@ -913,12 +860,15 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
             {activeTab === 'applicants' && (
               <HRDApplicantsTab
                 applications={applications}
+                scopedApplications={scopedApplications}
                 filteredApplications={filteredApplications}
                 vacancies={vacancies}
+                applicantScope={applicantScope}
+                onChangeScope={handleChangeApplicantScope}
                 searchQuery={searchQuery}
                 onSearchChange={setSearchQuery}
-                screeningFilter={screeningFilter}
-                onScreeningFilterChange={setScreeningFilter}
+                statusFilter={statusFilter}
+                onStatusFilterChange={setStatusFilter}
                 selectedApplicantId={selectedApplicantId}
                 onSelectApplicant={setSelectedApplicantId}
                 onStatusChange={handleStatusChange}
@@ -931,18 +881,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                   setVacancyFilter('all');
                   setSearchQuery(roleTitle);
                 }}
-              />
-            )}
-
-            {activeTab === 'divisions' && (
-              <HRDDivisionsTab
-                vacancies={vacancies}
-                applications={applications}
-                onSelectDivision={(department) => {
-                  setActiveTab('vacancies');
-                  setVacancyFilter('all');
-                  setSearchQuery(department);
-                }}
+                onNavigateVacancies={() => handleSelectTab('vacancies')}
               />
             )}
 

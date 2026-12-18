@@ -34,27 +34,86 @@ function fileNameFromUrl(value) {
 
 function isFileUrl(value) {
   const raw = typeof value === "string" ? value.trim() : "";
-  return /^https?:\/\//i.test(raw) || raw.startsWith("/");
+  return (
+    /^https?:\/\//i.test(raw) ||
+    /^data:image\//i.test(raw) ||
+    raw.startsWith("/") ||
+    /^uploads\//i.test(raw)
+  );
+}
+
+function pickUrlCandidate(...candidates) {
+  for (const candidate of candidates) {
+    if (typeof candidate === "string" && isFileUrl(candidate)) {
+      return candidate.trim();
+    }
+    if (candidate && typeof candidate === "object") {
+      const nested = firstDefined(
+        candidate.url,
+        candidate.path,
+        candidate.location,
+        candidate.src,
+      );
+      if (typeof nested === "string" && isFileUrl(nested)) {
+        return nested.trim();
+      }
+    }
+  }
+  return "";
 }
 
 export function normalizeApplication(raw) {
   if (!raw || typeof raw !== "object") return null;
   const job = raw.job && typeof raw.job === "object" ? raw.job : {};
+  const userObj = raw.user && typeof raw.user === "object" ? raw.user : {};
+  const applicantObj =
+    raw.applicant && typeof raw.applicant === "object" ? raw.applicant : {};
+  const profileObj =
+    raw.profile && typeof raw.profile === "object" ? raw.profile : {};
   const cvFile = raw.cv && typeof raw.cv === "object" ? raw.cv : null;
 
-  const cvUrlCandidate = firstDefined(
+  const cvUrl = pickUrlCandidate(
     raw.cvUrl,
     raw.cv_url,
     raw.resumeUrl,
     raw.resume_url,
     raw.fileUrl,
     raw.file_url,
-    cvFile?.url,
-    cvFile?.path,
-    cvFile?.location,
-    "",
+    cvFile,
   );
-  const cvUrl = isFileUrl(cvUrlCandidate) ? String(cvUrlCandidate).trim() : "";
+
+  const applicantAvatarUrl = pickUrlCandidate(
+    raw.applicantAvatarUrl,
+    raw.applicant_avatar_url,
+    raw.avatarUrl,
+    raw.avatar_url,
+    raw.photoUrl,
+    raw.photo_url,
+    raw.profilePhoto,
+    raw.profile_photo,
+    raw.profilePhotoUrl,
+    raw.profile_photo_url,
+    raw.avatar,
+    raw.photo,
+    raw.imageUrl,
+    raw.image_url,
+    applicantObj.avatarUrl,
+    applicantObj.avatar_url,
+    applicantObj.photoUrl,
+    applicantObj.photo_url,
+    applicantObj.profilePhoto,
+    applicantObj.avatar,
+    userObj.avatarUrl,
+    userObj.avatar_url,
+    userObj.photoUrl,
+    userObj.photo_url,
+    userObj.profilePhoto,
+    userObj.avatar,
+    profileObj.avatarUrl,
+    profileObj.avatar_url,
+    profileObj.photoUrl,
+    profileObj.avatar,
+  );
 
   const screeningResultRaw =
     raw.screeningResult && typeof raw.screeningResult === "object"
@@ -104,28 +163,46 @@ export function normalizeApplication(raw) {
       raw.name,
       raw.fullName,
       raw.full_name,
-      raw.user?.name,
+      applicantObj.name,
+      userObj.name,
       "",
     ),
     applicantEmail: firstDefined(
       raw.applicantEmail,
       raw.applicant_email,
       raw.email,
-      raw.user?.email,
+      applicantObj.email,
+      userObj.email,
       "",
     ),
     applicantPhone: firstDefined(
       raw.applicantPhone,
       raw.applicant_phone,
       raw.phone,
+      raw.phoneNumber,
+      raw.phone_number,
+      raw.whatsapp,
+      raw.noHp,
+      raw.no_hp,
+      applicantObj.phone,
+      applicantObj.phoneNumber,
+      applicantObj.phone_number,
+      userObj.phone,
+      userObj.phoneNumber,
+      userObj.phone_number,
+      profileObj.phone,
       "",
     ),
     applicantLocation: firstDefined(
       raw.applicantLocation,
       raw.applicant_location,
       raw.location,
+      applicantObj.location,
+      userObj.location,
+      profileObj.location,
       "",
     ),
+    applicantAvatarUrl,
     jobId: firstDefined(raw.jobId, raw.job_id, job.id, ""),
     jobTitle: firstDefined(
       raw.jobTitle,

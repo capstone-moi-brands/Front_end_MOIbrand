@@ -11,7 +11,6 @@ import {
   FiChevronLeft,
   FiChevronRight,
   FiClock,
-  FiGrid,
   FiLogOut,
   FiMapPin,
   FiMessageSquare,
@@ -764,15 +763,26 @@ function DashboardPage() {
                           >
                             Detail
                           </Link>
-                          {isPublished && !isApplied && (
-                            <Link
-                              to={`/jobs/${job.id}/apply`}
-                              onClick={closeBookmarkPanel}
-                              className="px-2.5 py-1 rounded-full bg-[#e87d24] hover:bg-[#d56d17] text-[10.5px] font-semibold text-white transition-colors"
-                            >
-                              Lamar
-                            </Link>
-                          )}
+                          {isPublished &&
+                            !isApplied &&
+                            (isHrd ? (
+                              <button
+                                type="button"
+                                disabled
+                                title="Fitur lamar dinonaktifkan untuk role HR"
+                                className="px-2.5 py-1 rounded-full bg-white/10 text-[10.5px] font-semibold text-white/45 cursor-not-allowed"
+                              >
+                                Lamar
+                              </button>
+                            ) : (
+                              <Link
+                                to={`/jobs/${job.id}/apply`}
+                                onClick={closeBookmarkPanel}
+                                className="px-2.5 py-1 rounded-full bg-[#e87d24] hover:bg-[#d56d17] text-[10.5px] font-semibold text-white transition-colors"
+                              >
+                                Lamar
+                              </Link>
+                            ))}
                         </div>
                       </div>
                     </li>
@@ -1062,7 +1072,9 @@ function DashboardPage() {
                           >
                             {isApplied
                               ? "Sudah dilamar ✓"
-                              : "Klik untuk melamar →"}
+                              : isHrd
+                                ? "Lihat detail lowongan →"
+                                : "Klik untuk melamar →"}
                           </span>
                         )}
                       </div>
@@ -1162,8 +1174,10 @@ function DashboardPage() {
                 Menampilkan{" "}
                 <strong className="text-white">{gridJobs.length}</strong> dari{" "}
                 <strong className="text-white">{openVacancies.length}</strong>{" "}
-                lowongan aktif. Pilih posisi untuk membaca detail atau langsung
-                melamar.
+                lowongan aktif.{" "}
+                {isHrd
+                  ? "Mode preview HR — fitur lamar dinonaktifkan untuk akun role HR."
+                  : "Pilih posisi untuk membaca detail atau langsung melamar."}
               </p>
             </div>
 
@@ -1556,6 +1570,19 @@ function DashboardPage() {
                           <FiCheckCircle size={13} aria-hidden="true" />
                           Sudah Dilamar
                         </span>
+                      ) : isHrd ? (
+                        <button
+                          type="button"
+                          disabled
+                          title="Fitur lamar dinonaktifkan untuk akun role HR"
+                          className={`inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-xl text-xs font-semibold opacity-45 cursor-not-allowed ${
+                            isLight
+                              ? "bg-[#4D6080]/20 text-[#223047]"
+                              : "bg-white/12 text-white/75"
+                          }`}
+                        >
+                          Lamar Posisi
+                        </button>
                       ) : (
                         <Link
                           to={`/jobs/${job.id}/apply`}

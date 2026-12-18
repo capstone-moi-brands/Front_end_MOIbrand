@@ -1,15 +1,18 @@
-import { useState } from 'react';
-import { motion } from 'framer-motion';
+import { useId, useMemo, useState } from 'react';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   FiAlertTriangle,
+  FiArrowLeft,
   FiAward,
   FiBriefcase,
   FiCalendar,
   FiCheckCircle,
+  FiChevronDown,
   FiCpu,
   FiExternalLink,
   FiFileText,
   FiMail,
+  FiMapPin,
   FiMessageSquare,
   FiPhone,
   FiRefreshCw,
@@ -17,7 +20,9 @@ import {
   FiSend,
   FiUsers,
 } from 'react-icons/fi';
+import HRDDivisionsTab from './HRDDivisionsTab';
 import {
+  APPLICATION_STATUSES,
   HRD_DECISION_STATUSES,
   STATUS_DOT_STYLE,
   STATUS_PILL_STYLE,
@@ -37,6 +42,25 @@ const QUICK_NOTES = [
 // HRD hanya melihatnya sebagai badge informasi dan tidak dapat memilih atau
 // memundurkan status pelamar kembali ke tahap ini.
 const AI_PRESET_STATUSES = ['Masuk', 'Screening'];
+
+// Avatar pelamar dari object storage dengan fallback ke inisial nama bila gambar kosong/gagal dimuat.
+function ApplicantAvatar({ src, alt, fallback, className = '' }) {
+  const [failedSrc, setFailedSrc] = useState('');
+  const showImage = Boolean(src) && failedSrc !== src;
+
+  if (showImage) {
+    return (
+      <img
+        src={src}
+        alt={alt}
+        onError={() => setFailedSrc(src)}
+        className={`w-full h-full object-cover ${className}`}
+      />
+    );
+  }
+
+  return <span>{fallback}</span>;
+}
 
 // Daftar poin (bullet) untuk panel Hasil AI Screening dengan aksen warna dark-glass HRD.
 function ScreeningBulletList({ items, dotClassName = 'bg-white/60' }) {
@@ -84,12 +108,15 @@ function RescreenAiButton({ onClick, loading, disabled, isLight }) {
 
 function HRDApplicantsTab({
   applications,
+  scopedApplications = applications,
   filteredApplications,
   vacancies,
+  applicantScope = { mode: 'divisions', division: null, jobId: null },
+  onChangeScope,
   searchQuery,
   onSearchChange,
-  screeningFilter,
-  onScreeningFilterChange,
+  statusFilter = 'all',
+  onStatusFilterChange,
   selectedApplicantId,
   onSelectApplicant,
   onStatusChange,
@@ -98,9 +125,29 @@ function HRDApplicantsTab({
   noteSavingId,
   onRescreenApplicant,
   onJumpToVacancy,
+  onNavigateVacancies,
 }) {
   const { isLight } = useTheme();
   const cardStyle = getGlassCardStyle(isLight);
+  const scopeMode = applicantScope?.mode || 'divisions';
+  const scopeJobId = applicantScope?.jobId || null;
+  const scopeDivision = applicantScope?.division || null;
+
+  const selectedScopeJob = useMemo(() => {
+    if (scopeMode !== 'job' || !scopeJobId) return null;
+    return vacancies.find((v) => v.id === scopeJobId) || null;
+  }, [scopeMode, scopeJobId, vacancies]);
+
+  const switcherJobs = useMemo(() => {
+    if (scopeDivision && (scopeMode === 'division' || scopeMode === 'job')) {
+      const inDivision = vacancies.filter(
+        (v) => String(v.department || v.name || 'Lainnya').trim() === scopeDivision
+      );
+      if (inDivision.length > 0) return inDivision;
+    }
+    return vacancies;
+  }, [vacancies, scopeDivision, scopeMode]);
+
   const activeApplicant =
     filteredApplications.find((a) => a.id === selectedApplicantId) ||
     filteredApplications[0] ||
@@ -124,6 +171,21 @@ function HRDApplicantsTab({
   // (dikaitkan ke id pelamar agar tidak bocor ke pelamar lain saat berpindah).
   const [rescreeningId, setRescreeningId] = useState(null);
   const [rescreenError, setRescreenError] = useState({ id: null, message: '' });
+
+  // Dropdown detail hasil screening AI: secara default tersembunyi (false) saat
+  // halaman /hrd dibuka atau saat berpindah ke pelamar lain.
+  const [openAiByApplicant, setOpenAiByApplicant] = useState({});
+  const aiDetailPanelId = useId();
+  const isAiDetailOpen = Boolean(
+    activeApplicant && openAiByApplicant[activeApplicant.id]
+  );
+  const toggleAiDetail = () => {
+    if (!activeApplicant) return;
+    setOpenAiByApplicant((prev) => ({
+      ...prev,
+      [activeApplicant.id]: !prev[activeApplicant.id],
+    }));
+  };
 
   const isRescreening = Boolean(activeApplicant && rescreeningId === activeApplicant.id);
   const activeRescreenError =
@@ -192,8 +254,15 @@ function HRDApplicantsTab({
       screeningQuestions.length > 0
   );
 
-  // URL berkas CV di backend (mis. "/uploads/cv/nama.pdf" → "http://localhost:3000/uploads/...").
+  // URL berkas CV & foto profil kandidat di object storage / backend.
   const cvHref = activeApplicant ? resolveUploadUrl(activeApplicant.cvUrl) : '';
+  const activeAvatarHref = activeApplicant
+    ? resolveUploadUrl(
+        activeApplicant.applicantAvatarUrl ||
+          activeApplicant.avatarUrl ||
+          activeApplicant.user?.avatarUrl
+      )
+    : '';
 
   // Apakah status pelamar saat ini masih tahap awal otomatis dari AI (Masuk/Screening).
   const isAiPresetStatus = AI_PRESET_STATUSES.includes(activeApplicant?.status);
@@ -206,24 +275,143 @@ function HRDApplicantsTab({
     setNoteDrafts((prev) => ({ ...prev, [activeApplicant.id]: text }));
   };
 
+  // Tampilan awal saat HR menekan "Pelamar Masuk": Divisi & Brand untuk memilih loker terlebih dahulu.
+  if (scopeMode === 'divisions') {
+    return (
+      <HRDDivisionsTab
+        vacancies={vacancies}
+        applications={applications}
+        onSelectJob={(job) => {
+          const division = String(job.department || job.name || 'Lainnya').trim() || 'Lainnya';
+          onChangeScope?.({ mode: 'job', division, jobId: job.id });
+        }}
+        onSelectDivision={(department) => {
+          onChangeScope?.({ mode: 'division', division: department, jobId: null });
+        }}
+        onShowAllApplicants={() => {
+          onChangeScope?.({ mode: 'all', division: null, jobId: null });
+        }}
+        onNavigateVacancies={onNavigateVacancies}
+      />
+    );
+  }
+
+  const scopeTitle =
+    scopeMode === 'job'
+      ? selectedScopeJob?.roleTitle || 'Pelamar Lowongan'
+      : scopeMode === 'division'
+        ? applicantScope?.division || 'Pelamar Divisi'
+        : 'Semua Pelamar Masuk';
+
+  const scopeSubtitle =
+    scopeMode === 'job' && selectedScopeJob
+      ? `${selectedScopeJob.name} · ${selectedScopeJob.department} · Sisa ${selectedScopeJob.remainingSlot}/${selectedScopeJob.totalSlot} slot`
+      : scopeMode === 'division'
+        ? `Menampilkan seluruh calon kandidat pada divisi ${applicantScope?.division || ''}`
+        : 'Menampilkan calon kandidat dari seluruh divisi, brand, dan lowongan kerja.';
+
   return (
     <div className="space-y-4">
       <motion.div
         {...getGlassEnterMotion(0)}
-        className="flex flex-col sm:flex-row sm:items-end justify-between gap-3"
+        className="flex flex-col lg:flex-row lg:items-center justify-between gap-3"
       >
-        <div>
-          <h2 className="font-serif-display text-xl sm:text-2xl font-semibold text-white">
-            Pelamar Masuk
-          </h2>
-          <p className="text-xs text-white/60 mt-0.5">
-            Tinjau profil pelamar, ubah tahap seleksi, dan kirim info langsung ke Portal Pelamar secara real-time.
-          </p>
+        <div className="space-y-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            {onChangeScope && (
+              <button
+                type="button"
+                onClick={() => onChangeScope({ mode: 'divisions', division: null, jobId: null })}
+                className="btn-glass inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-semibold text-white cursor-pointer"
+              >
+                <FiArrowLeft size={12} className="text-[#ef9c44]" />
+                Divisi &amp; Brand
+              </button>
+            )}
+            {applicantScope?.division && scopeMode === 'job' && onChangeScope && (
+              <button
+                type="button"
+                onClick={() =>
+                  onChangeScope({
+                    mode: 'division',
+                    division: applicantScope.division,
+                    jobId: null,
+                  })
+                }
+                className="px-2.5 py-1 rounded-full bg-white/[0.06] hover:bg-white/[0.12] border border-white/12 text-[10.5px] text-white/75 hover:text-white transition-colors cursor-pointer"
+              >
+                Divisi: {applicantScope.division}
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            {selectedScopeJob?.logo && (
+              <div className="w-10 h-10 rounded-xl bg-white/95 flex items-center justify-center p-1.5 shrink-0">
+                <img
+                  src={selectedScopeJob.logo}
+                  alt={selectedScopeJob.name}
+                  className="max-h-7 w-auto object-contain"
+                />
+              </div>
+            )}
+            <div>
+              <h2 className="font-serif-display text-xl sm:text-2xl font-semibold text-white">
+                {scopeTitle}
+              </h2>
+              <p className="text-xs text-white/60 mt-0.5">{scopeSubtitle}</p>
+            </div>
+          </div>
         </div>
-        <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs text-white/80 self-start sm:self-auto">
-          <FiUsers size={13} className="text-[#ef9c44]" />
-          {applications.length} Total Pelamar
-        </span>
+
+        <div className="flex flex-wrap items-center gap-2 self-start lg:self-auto">
+          {onChangeScope && switcherJobs.length > 0 && (
+            <select
+              aria-label="Pilih lowongan untuk melihat kandidat"
+              value={scopeMode === 'job' && applicantScope?.jobId ? applicantScope.jobId : ''}
+              onChange={(e) => {
+                const nextJobId = e.target.value;
+                if (!nextJobId) {
+                  if (applicantScope?.division) {
+                    onChangeScope({
+                      mode: 'division',
+                      division: applicantScope.division,
+                      jobId: null,
+                    });
+                  } else {
+                    onChangeScope({ mode: 'all', division: null, jobId: null });
+                  }
+                  return;
+                }
+                const targetJob = vacancies.find((v) => v.id === nextJobId);
+                onChangeScope({
+                  mode: 'job',
+                  division: targetJob
+                    ? String(targetJob.department || targetJob.name || 'Lainnya').trim()
+                    : applicantScope?.division || null,
+                  jobId: nextJobId,
+                });
+              }}
+              className="px-3 py-1.5 rounded-full bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44] max-w-[260px]"
+            >
+              <option value="">
+                {applicantScope?.division
+                  ? `Semua loker di ${applicantScope.division}`
+                  : 'Semua lowongan kerja'}
+              </option>
+              {switcherJobs.map((v) => (
+                <option key={v.id} value={v.id}>
+                  {v.roleTitle} ({v.name})
+                </option>
+              ))}
+            </select>
+          )}
+
+          <span className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white/[0.07] border border-white/15 text-xs text-white/80">
+            <FiUsers size={13} className="text-[#ef9c44]" />
+            {scopedApplications.length} Pelamar
+          </span>
+        </div>
       </motion.div>
 
       {/* V57 Messages-style 3-Column Glassy Master-Detail Layout */}
@@ -248,26 +436,27 @@ function HRDApplicantsTab({
             />
           </div>
 
-          <div className="grid grid-cols-3 gap-1 p-1 rounded-full bg-white/[0.06] border border-white/12">
+          <div
+            role="group"
+            aria-label="Filter berdasarkan status seleksi"
+            className="flex flex-wrap gap-1.5"
+          >
             {[
-              { id: 'all', label: `Semua (${applications.length})` },
-              {
-                id: 'agree',
-                label: `AI (${applications.filter((a) => a.aiScreeningChoice === 'agree').length})`,
-              },
-              {
-                id: 'opt_out',
-                label: `HR (${applications.filter((a) => a.aiScreeningChoice === 'opt_out').length})`,
-              },
+              { id: 'all', label: `Semua (${scopedApplications.length})` },
+              ...APPLICATION_STATUSES.map((status) => ({
+                id: status,
+                label: `${status} (${scopedApplications.filter((a) => a.status === status).length})`,
+              })),
             ].map((f) => (
               <button
                 key={f.id}
                 type="button"
-                onClick={() => onScreeningFilterChange(f.id)}
-                className={`py-1.5 rounded-full text-[10.5px] font-semibold transition-all cursor-pointer ${
-                  screeningFilter === f.id
-                    ? 'bg-white text-[#12160e] shadow-sm'
-                    : 'text-white/70 hover:text-white'
+                aria-pressed={statusFilter === f.id}
+                onClick={() => onStatusFilterChange?.(f.id)}
+                className={`px-2.5 py-1 rounded-full text-[10.5px] font-semibold border transition-all cursor-pointer ${
+                  statusFilter === f.id
+                    ? 'bg-white text-[#12160e] border-white shadow-sm'
+                    : 'bg-white/[0.05] text-white/70 border-white/12 hover:bg-white/[0.1] hover:text-white'
                 }`}
               >
                 {f.label}
@@ -278,11 +467,17 @@ function HRDApplicantsTab({
           <div className="space-y-1.5 overflow-y-auto max-h-[460px] pr-0.5">
             {filteredApplications.length === 0 ? (
               <p className="text-xs text-white/55 text-center py-8">
-                Belum ada pelamar yang cocok dengan pencarian atau filter.
+                {scopedApplications.length === 0
+                  ? 'Belum ada pelamar pada loker yang dipilih.'
+                  : 'Belum ada pelamar yang cocok dengan pencarian atau filter.'}
               </p>
             ) : (
               filteredApplications.map((app) => {
                 const isSelected = activeApplicant?.id === app.id;
+                const itemInitial = String(app?.applicantName || '?').charAt(0).toUpperCase();
+                const itemAvatarHref = resolveUploadUrl(
+                  app?.applicantAvatarUrl || app?.avatarUrl || app?.user?.avatarUrl
+                );
                 return (
                   <button
                     key={app.id}
@@ -295,7 +490,13 @@ function HRDApplicantsTab({
                     }`}
                   >
                     <div className="relative w-10 h-10 rounded-full bg-gradient-to-br from-[#6fb34c]/50 to-[#e88a2e]/50 border border-white/25 flex items-center justify-center text-xs font-bold text-white shrink-0">
-                      {String(app?.applicantName || '?').charAt(0).toUpperCase()}
+                      <div className="w-full h-full rounded-full overflow-hidden flex items-center justify-center">
+                        <ApplicantAvatar
+                          src={itemAvatarHref}
+                          alt={app?.applicantName || 'Pelamar'}
+                          fallback={itemInitial}
+                        />
+                      </div>
                       <span
                         className={`absolute -bottom-0.5 -right-0.5 w-3 h-3 rounded-full border-2 border-[#161810] ${
                           STATUS_DOT_STYLE[app.status] || STATUS_DOT_STYLE.Masuk
@@ -335,8 +536,12 @@ function HRDApplicantsTab({
             <>
               <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-white/10">
                 <div className="flex items-center gap-3.5">
-                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#6fb34c]/45 to-[#e88a2e]/45 border border-white/25 flex items-center justify-center text-base font-bold text-white shrink-0">
-                    {initials}
+                  <div className="w-12 h-12 rounded-2xl bg-gradient-to-br from-[#6fb34c]/45 to-[#e88a2e]/45 border border-white/25 flex items-center justify-center text-base font-bold text-white shrink-0 overflow-hidden">
+                    <ApplicantAvatar
+                      src={activeAvatarHref}
+                      alt={activeApplicant.applicantName || 'Pelamar'}
+                      fallback={initials}
+                    />
                   </div>
                   <div>
                     <div className="flex flex-wrap items-center gap-2">
@@ -416,22 +621,39 @@ function HRDApplicantsTab({
                 )}
 
                 {hasScreeningResult && (
-                  <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/16 via-white/[0.05] to-white/[0.03] border border-sky-400/30 space-y-3.5">
+                  <div className="p-4 rounded-2xl bg-gradient-to-br from-sky-500/16 via-white/[0.05] to-white/[0.03] border border-sky-400/30 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-100">
-                        <FiCpu size={13} className="text-sky-300" />
-                        Hasil AI Screening
-                      </span>
-                      <div className="flex items-center gap-1.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-sky-100">
+                          <FiCpu size={13} className="text-sky-300" />
+                          Hasil AI Screening
+                        </span>
+                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-100 border border-sky-400/35">
+                          {screeningStatus || 'SCREENED'}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <RescreenAiButton
                           onClick={handleRescreen}
                           loading={isRescreening}
                           disabled={!onRescreenApplicant}
                           isLight={isLight}
                         />
-                        <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/20 text-sky-100 border border-sky-400/35">
-                          {screeningStatus || 'SCREENED'}
-                        </span>
+                        <button
+                          type="button"
+                          aria-expanded={isAiDetailOpen}
+                          aria-controls={aiDetailPanelId}
+                          onClick={toggleAiDetail}
+                          className="btn-glass inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[10.5px] font-semibold text-sky-100 cursor-pointer"
+                        >
+                          <span>{isAiDetailOpen ? 'Sembunyikan Detail' : 'Lihat Detail AI'}</span>
+                          <FiChevronDown
+                            size={12}
+                            className={`text-sky-300 transition-transform duration-200 ${
+                              isAiDetailOpen ? 'rotate-180' : ''
+                            }`}
+                          />
+                        </button>
                       </div>
                     </div>
 
@@ -448,93 +670,108 @@ function HRDApplicantsTab({
                       </div>
                     </div>
 
-                    {!hasScreeningDetails && (
-                      <p className="text-[11px] text-white/55 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
-                        Detail analisis AI belum tersedia untuk pelamar ini.
-                      </p>
-                    )}
+                    <AnimatePresence initial={false}>
+                      {isAiDetailOpen && (
+                        <motion.div
+                          id={aiDetailPanelId}
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          transition={{ duration: 0.22, ease: 'easeOut' }}
+                          className="overflow-hidden"
+                        >
+                          <div className="pt-3 border-t border-sky-400/20 space-y-3.5">
+                            {!hasScreeningDetails && (
+                              <p className="text-[11px] text-white/55 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
+                                Detail analisis AI belum tersedia untuk pelamar ini.
+                              </p>
+                            )}
 
-                    {/* 1. Ringkasan / Justifikasi Skor Kecocokan */}
-                    {screeningInsight && (
-                      <div className="space-y-1">
-                        <p className="text-[10px] uppercase tracking-wider text-white/50">
-                          Ringkasan / Justifikasi Skor
-                        </p>
-                        <p className="text-[11px] text-white/75 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
-                          {screeningInsight}
-                        </p>
-                      </div>
-                    )}
+                            {/* 1. Ringkasan / Justifikasi Skor Kecocokan */}
+                            {screeningInsight && (
+                              <div className="space-y-1">
+                                <p className="text-[10px] uppercase tracking-wider text-white/50">
+                                  Ringkasan / Justifikasi Skor
+                                </p>
+                                <p className="text-[11px] text-white/75 leading-relaxed bg-white/[0.05] border border-white/10 rounded-xl p-3">
+                                  {screeningInsight}
+                                </p>
+                              </div>
+                            )}
 
-                    {/* 2 & 3. Kelebihan / Poin Kuat & Kekurangan / Catatan Gap */}
-                    {(screeningStrengths.length > 0 || screeningWeaknesses.length > 0) && (
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                        {screeningStrengths.length > 0 && (
-                          <div className="rounded-xl bg-[#6fb34c]/10 border border-[#6fb34c]/25 p-3 space-y-1.5">
-                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#a7e883] font-semibold">
-                              <FiCheckCircle size={11} />
-                              Kelebihan / Poin Kuat
-                            </p>
-                            <ScreeningBulletList
-                              items={screeningStrengths}
-                              dotClassName="bg-[#9be276]"
-                            />
+                            {/* 2 & 3. Kelebihan / Poin Kuat & Kekurangan / Catatan Gap */}
+                            {(screeningStrengths.length > 0 || screeningWeaknesses.length > 0) && (
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                {screeningStrengths.length > 0 && (
+                                  <div className="rounded-xl bg-[#6fb34c]/10 border border-[#6fb34c]/25 p-3 space-y-1.5">
+                                    <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#a7e883] font-semibold">
+                                      <FiCheckCircle size={11} />
+                                      Kelebihan / Poin Kuat
+                                    </p>
+                                    <ScreeningBulletList
+                                      items={screeningStrengths}
+                                      dotClassName="bg-[#9be276]"
+                                    />
+                                  </div>
+                                )}
+
+                                {screeningWeaknesses.length > 0 && (
+                                  <div className="rounded-xl bg-rose-500/10 border border-rose-400/25 p-3 space-y-1.5">
+                                    <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-rose-200 font-semibold">
+                                      <FiAlertTriangle size={11} />
+                                      Kekurangan / Catatan Gap
+                                    </p>
+                                    <ScreeningBulletList
+                                      items={screeningWeaknesses}
+                                      dotClassName="bg-rose-300/80"
+                                    />
+                                  </div>
+                                )}
+                              </div>
+                            )}
+
+                            {/* 4. Rekomendasi Keputusan & Saran Pertanyaan Wawancara */}
+                            {(screeningRecommendationText || screeningQuestions.length > 0) && (
+                              <div className="rounded-xl bg-[#ef9c44]/10 border border-[#ef9c44]/25 p-3 space-y-2.5">
+                                {screeningRecommendationText && (
+                                  <div className="space-y-1">
+                                    <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#ffb673] font-semibold">
+                                      <FiAward size={11} />
+                                      Rekomendasi Keputusan HRD
+                                    </p>
+                                    <p className="text-[11px] text-white/85 leading-relaxed">
+                                      {screeningRecommendationText}
+                                    </p>
+                                  </div>
+                                )}
+
+                                {screeningQuestions.length > 0 && (
+                                  <div className="space-y-1.5">
+                                    <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#ffb673] font-semibold">
+                                      <FiMessageSquare size={11} />
+                                      Saran Pertanyaan Wawancara
+                                    </p>
+                                    <ol className="space-y-1.5">
+                                      {screeningQuestions.map((question, index) => (
+                                        <li
+                                          key={`${index}-${question}`}
+                                          className="flex items-start gap-2 text-[11px] text-white/80 leading-relaxed"
+                                        >
+                                          <span className="mt-[1px] inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#ef9c44]/25 border border-[#ef9c44]/40 text-[9px] font-semibold text-[#ffb673]">
+                                            {index + 1}
+                                          </span>
+                                          <span>{question}</span>
+                                        </li>
+                                      ))}
+                                    </ol>
+                                  </div>
+                                )}
+                              </div>
+                            )}
                           </div>
-                        )}
-
-                        {screeningWeaknesses.length > 0 && (
-                          <div className="rounded-xl bg-rose-500/10 border border-rose-400/25 p-3 space-y-1.5">
-                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-rose-200 font-semibold">
-                              <FiAlertTriangle size={11} />
-                              Kekurangan / Catatan Gap
-                            </p>
-                            <ScreeningBulletList
-                              items={screeningWeaknesses}
-                              dotClassName="bg-rose-300/80"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-
-                    {/* 4. Rekomendasi Keputusan & Saran Pertanyaan Wawancara */}
-                    {(screeningRecommendationText || screeningQuestions.length > 0) && (
-                      <div className="rounded-xl bg-[#ef9c44]/10 border border-[#ef9c44]/25 p-3 space-y-2.5">
-                        {screeningRecommendationText && (
-                          <div className="space-y-1">
-                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#ffb673] font-semibold">
-                              <FiAward size={11} />
-                              Rekomendasi Keputusan HRD
-                            </p>
-                            <p className="text-[11px] text-white/85 leading-relaxed">
-                              {screeningRecommendationText}
-                            </p>
-                          </div>
-                        )}
-
-                        {screeningQuestions.length > 0 && (
-                          <div className="space-y-1.5">
-                            <p className="inline-flex items-center gap-1.5 text-[10px] uppercase tracking-wider text-[#ffb673] font-semibold">
-                              <FiMessageSquare size={11} />
-                              Saran Pertanyaan Wawancara
-                            </p>
-                            <ol className="space-y-1.5">
-                              {screeningQuestions.map((question, index) => (
-                                <li
-                                  key={`${index}-${question}`}
-                                  className="flex items-start gap-2 text-[11px] text-white/80 leading-relaxed"
-                                >
-                                  <span className="mt-[1px] inline-flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#ef9c44]/25 border border-[#ef9c44]/40 text-[9px] font-semibold text-[#ffb673]">
-                                    {index + 1}
-                                  </span>
-                                  <span>{question}</span>
-                                </li>
-                              ))}
-                            </ol>
-                          </div>
-                        )}
-                      </div>
-                    )}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 )}
 
@@ -591,32 +828,6 @@ function HRDApplicantsTab({
                       </span>
                     )}
                   </span>
-                  <select
-                    value={activeApplicant.status}
-                    disabled={isStatusSaving}
-                    onChange={(e) => {
-                      const nextStatus = e.target.value;
-                      // Lindungi dari upaya memundurkan status ke tahap awal AI
-                      // (Masuk/Screening) yang kini tidak lagi menjadi opsi HRD.
-                      if (AI_PRESET_STATUSES.includes(nextStatus)) return;
-                      onStatusChange(activeApplicant.id, nextStatus);
-                    }}
-                    className="px-3 py-1.5 rounded-xl bg-[#11150d] border border-white/15 text-xs text-white focus:outline-none focus:border-[#ef9c44] disabled:opacity-55 disabled:cursor-not-allowed"
-                  >
-                    {/* Saat status masih Masuk/Screening (hasil otomatis AI), tampilkan
-                        sebagai opsi aktif non-interaktif agar HRD hanya bisa memilih
-                        salah satu dari 3 keputusan lanjutan di bawahnya. */}
-                    {isAiPresetStatus && (
-                      <option value={activeApplicant.status} disabled>
-                        {activeApplicant.status} · Otomatis AI
-                      </option>
-                    )}
-                    {HRD_DECISION_STATUSES.map((st) => (
-                      <option key={st} value={st}>
-                        {st}
-                      </option>
-                    ))}
-                  </select>
                 </div>
 
                 <div className="flex flex-wrap gap-1.5">
@@ -736,34 +947,86 @@ function HRDApplicantsTab({
             <div className="text-xs text-white/50 text-center py-8">Profil Kandidat</div>
           ) : (
             <>
-              <div className="text-center space-y-2.5">
-                <p className="text-[11px] uppercase tracking-widest text-white/45 font-semibold">
-                  Profil Kandidat
-                </p>
-                <div className="mx-auto w-16 h-16 rounded-full bg-gradient-to-br from-[#6fb34c] to-[#e88a2e] p-[2px] shadow-[0_0_24px_rgba(239,156,68,0.3)]">
-                  <div className="w-full h-full rounded-full bg-[#151810] flex items-center justify-center text-lg font-bold text-white">
-                    {initials}
+              <div className="space-y-4">
+                <div className="text-center space-y-2.5">
+                  <p className="text-[11px] uppercase tracking-widest text-white/45 font-semibold">
+                    Profil Kandidat
+                  </p>
+                  <div className="mx-auto w-20 h-20 rounded-full bg-gradient-to-br from-[#6fb34c] to-[#e88a2e] p-[2.5px] shadow-[0_0_24px_rgba(239,156,68,0.28)]">
+                    <div className="w-full h-full rounded-full bg-[#151810] flex items-center justify-center text-xl font-bold text-white overflow-hidden">
+                      <ApplicantAvatar
+                        src={activeAvatarHref}
+                        alt={activeApplicant.applicantName || 'Foto Profil Kandidat'}
+                        fallback={initials}
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-0.5">
+                    <h4 className="text-sm sm:text-[15px] font-semibold text-white leading-snug">
+                      {activeApplicant.applicantName}
+                    </h4>
+                    {activeApplicant.brandName && (
+                      <p className="text-[11px] text-white/60">{activeApplicant.brandName}</p>
+                    )}
                   </div>
                 </div>
-                <div>
-                  <h4 className="text-sm font-semibold text-white">{activeApplicant.applicantName}</h4>
-                  <p className="text-[11px] text-white/60">{activeApplicant.brandName}</p>
-                </div>
-              </div>
 
-              <div className="space-y-2.5 pt-3 border-t border-white/10 text-xs">
-                <div className="flex items-center gap-2.5 text-white/80">
-                  <FiMail size={13} className="text-[#ef9c44] shrink-0" />
-                  <span className="truncate">{activeApplicant.applicantEmail}</span>
-                </div>
-                <div className="flex items-center gap-2.5 text-white/80">
-                  <FiPhone size={13} className="text-[#6fb34c] shrink-0" />
-                  <span>{activeApplicant.applicantPhone}</span>
+                <div className="rounded-2xl bg-white/[0.05] border border-white/12 p-3.5 space-y-2.5 text-xs">
+                  <div className="flex items-center gap-2.5 text-white/85 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#ef9c44]/15 border border-[#ef9c44]/30 flex items-center justify-center shrink-0">
+                      <FiMail size={13} className="text-[#ef9c44]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] uppercase tracking-wider text-white/45">Email</p>
+                      <p
+                        title={activeApplicant.applicantEmail || ''}
+                        className={`text-xs font-medium truncate ${
+                          activeApplicant.applicantEmail ? 'text-white/90' : 'text-white/45 italic'
+                        }`}
+                      >
+                        {activeApplicant.applicantEmail || 'Email belum tersedia'}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2.5 text-white/85 min-w-0">
+                    <span className="w-7 h-7 rounded-lg bg-[#6fb34c]/15 border border-[#6fb34c]/30 flex items-center justify-center shrink-0">
+                      <FiPhone size={13} className="text-[#6fb34c]" />
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="text-[10px] uppercase tracking-wider text-white/45">
+                        Nomor HP
+                      </p>
+                      <p
+                        className={`text-xs font-medium truncate ${
+                          activeApplicant.applicantPhone ? 'text-white/90' : 'text-white/45 italic'
+                        }`}
+                      >
+                        {activeApplicant.applicantPhone || 'Belum dicantumkan'}
+                      </p>
+                    </div>
+                  </div>
+
+                  {activeApplicant.applicantLocation && (
+                    <div className="flex items-center gap-2.5 text-white/85 min-w-0">
+                      <span className="w-7 h-7 rounded-lg bg-sky-500/15 border border-sky-400/30 flex items-center justify-center shrink-0">
+                        <FiMapPin size={13} className="text-sky-300" />
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        <p className="text-[10px] uppercase tracking-wider text-white/45">
+                          Domisili
+                        </p>
+                        <p className="text-xs font-medium text-white/90 truncate">
+                          {activeApplicant.applicantLocation}
+                        </p>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 
               {matchedJob && (
-                <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/12 space-y-2.5">
+                <div className="p-3.5 rounded-2xl bg-white/[0.06] border border-white/12 space-y-2.5 mt-auto">
                   <div className="flex items-center gap-2.5">
                     <div className="w-9 h-9 rounded-xl bg-white/95 flex items-center justify-center p-1.5 shrink-0">
                       <img

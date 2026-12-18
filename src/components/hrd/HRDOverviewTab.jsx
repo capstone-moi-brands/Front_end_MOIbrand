@@ -72,6 +72,7 @@ function HRDOverviewTab({
   applications,
   onNavigateTab,
   onSelectApplicant,
+  onOpenApplicantDetail,
   onSendBroadcast,
 }) {
   const { isLight } = useTheme();
@@ -406,6 +407,10 @@ function HRDOverviewTab({
                 key={app.id}
                 type="button"
                 onClick={() => {
+                  if (onOpenApplicantDetail) {
+                    onOpenApplicantDetail(app);
+                    return;
+                  }
                   onSelectApplicant(app.id);
                   onNavigateTab('applicants');
                 }}
