@@ -238,7 +238,7 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
         transition={{ duration: 0.7, delay: 0.35 }}
       >
         <a
-          href="https://instagram.com"
+          href="https://www.instagram.com/moifresh.id/"
           target="_blank"
           rel="noreferrer"
           aria-label="Instagram MOI Fresh"
@@ -247,7 +247,7 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
           <FiInstagram size={19} />
         </a>
         <a
-          href="https://tiktok.com"
+          href="https://www.tiktok.com/@moibrands"
           target="_blank"
           rel="noreferrer"
           aria-label="TikTok MOI Fresh"

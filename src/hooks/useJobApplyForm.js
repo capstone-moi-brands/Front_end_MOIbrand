@@ -25,6 +25,7 @@ import {
 } from '../constants/applyOptions';
 import {
   buildSubmissionFormData,
+  compressAvatarDataUrl,
   resolveInitialProfile,
   syncServerProfileToForm,
 } from '../utils/applyHelpers';
@@ -50,7 +51,10 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
   });
   const [initProfile] = useState(() => resolveInitialProfile(initialSnapshot, user));
 
-  const dirtyProfileFieldsRef = useRef(new Set(initialSnapshot.dirtyFields));
+  const dirtyProfileFieldsRef = useRef(
+    new Set((initialSnapshot.dirtyFields || []).filter((field) => field !== 'photo')),
+  );
+  const hasPendingLocalPhotoRef = useRef(false);
   const hasPersistedDraftRef = useRef(Boolean(initialSnapshot.draft));
   const resumeOpIdRef = useRef(0);
   const submittedRef = useRef(false);
@@ -72,6 +76,7 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
   });
   const [profilePhoto, setProfilePhoto] = useState(() => resolveUploadUrl(user?.avatarUrl));
   const [profilePhotoFile, setProfilePhotoFile] = useState(null);
+  const [profilePhotoDataUrl, setProfilePhotoDataUrl] = useState('');
   const [photoError, setPhotoError] = useState('');
   const [aiScreeningChoice] = useState('agree');
   const [showAiProcessModal, setShowAiProcessModal] = useState(false);
@@ -165,6 +170,12 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
   ]);
 
   useEffect(() => {
+    if (!hasPendingLocalPhotoRef.current && user?.avatarUrl) {
+      setProfilePhoto((prev) => prev || resolveUploadUrl(user.avatarUrl));
+    }
+  }, [user?.avatarUrl]);
+
+  useEffect(() => {
     let active = true;
     profileApi.get().then((result) => {
       const serverUser = extractUser(result);
@@ -172,6 +183,7 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
       syncServerProfileToForm({
         serverUser,
         dirty: dirtyProfileFieldsRef.current,
+        hasPendingLocalPhoto: hasPendingLocalPhotoRef.current,
         setValue,
         setApplicantEmail,
         setProfilePhoto,
@@ -213,7 +225,7 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
     setValue('willingness', next, { shouldValidate: next.length > 0 || Boolean(errors.willingness) });
   };
 
-  const handlePhotoUpload = (e) => {
+  const handlePhotoUpload = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!ALLOWED_PHOTO_TYPES.includes(file.type)) {
@@ -227,11 +239,13 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
       return;
     }
     setPhotoError('');
-    markProfileDirty('photo');
+    hasPendingLocalPhotoRef.current = true;
     setProfilePhotoFile(file);
-    const reader = new FileReader();
-    reader.onload = () => { if (typeof reader.result === 'string') setProfilePhoto(reader.result); };
-    reader.readAsDataURL(file);
+    const dataUrl = await compressAvatarDataUrl(file);
+    if (dataUrl) {
+      setProfilePhoto(dataUrl);
+      setProfilePhotoDataUrl(dataUrl);
+    }
   };
 
   const handleResumeFileChange = (event) => {
@@ -288,15 +302,18 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
         education: values.educations,
         certifications: values.certificates,
         skills: values.skills,
-        avatarFile: profilePhotoFile,
+        avatarUrl: profilePhotoDataUrl || undefined,
+        avatarFile: profilePhotoDataUrl ? null : profilePhotoFile,
       };
       try {
         const updatedUser = extractUser(await profileApi.update(profilePayload));
         if (updatedUser) {
           if (updatedUser.avatarUrl) {
             setProfilePhoto(resolveUploadUrl(updatedUser.avatarUrl));
-            setProfilePhotoFile(null);
           }
+          setProfilePhotoFile(null);
+          setProfilePhotoDataUrl('');
+          hasPendingLocalPhotoRef.current = false;
           onProfileUpdated?.(updatedUser);
         }
         dirtyProfileFieldsRef.current.clear();
@@ -306,7 +323,12 @@ export function useJobApplyForm({ job, user, alreadyApplied, onProfileUpdated })
           setSavingProfile(false);
           return;
         }
-        onProfileUpdated?.({ ...(user || {}), ...profilePayload, email: applicantEmail });
+        onProfileUpdated?.({
+          ...(user || {}),
+          ...profilePayload,
+          avatarUrl: profilePhoto || user?.avatarUrl || '',
+          email: applicantEmail,
+        });
       } finally {
         setSavingProfile(false);
       }

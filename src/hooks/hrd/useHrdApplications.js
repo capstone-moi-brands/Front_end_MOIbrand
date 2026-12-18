@@ -32,7 +32,7 @@ export function useHrdApplications({
 
   const handleStatusChange = async (appId, nextStatus) => {
     const targetApp = applications.find((a) => a.id === appId);
-    if (!targetApp || targetApp.status === nextStatus) return;
+    if (!targetApp || targetApp.status === nextStatus) return false;
 
     const prevStatus = targetApp.status;
     const autoHrMessage = getDefaultHrdNoteForStatus(nextStatus);
@@ -45,7 +45,7 @@ export function useHrdApplications({
         `Gagal menyimpan status "${nextStatus}" ke server: ${err?.message || 'terjadi kesalahan pada server.'}`,
       );
       setStatusSavingId(null);
-      return;
+      return false;
     }
     setStatusSavingId(null);
 
@@ -80,10 +80,11 @@ export function useHrdApplications({
     ) {
       await loadFromApi();
       showSavedNotice(`Status "${targetApp.applicantName}" → "${nextStatus}" · Kuota terisi tersinkron dari server`);
-      return;
+      return true;
     }
 
     showSavedNotice(`Status "${targetApp.applicantName}" diubah ke "${nextStatus}"`);
+    return true;
   };
 
   const handleSendApplicantNote = async (appId, noteText) => {

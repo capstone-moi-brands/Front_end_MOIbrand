@@ -1,5 +1,6 @@
 import { FiArrowLeft, FiArrowRight, FiFileText, FiInfo, FiUpload, FiX } from 'react-icons/fi';
 import { COVER_TEXT_MAX, COVER_TEXT_MIN } from '../../schemas/jobApplySchema';
+import AvatarImage from '../common/AvatarImage';
 
 function Step2DocumentsSection({ state }) {
   const {
@@ -36,11 +37,11 @@ function Step2DocumentsSection({ state }) {
       <div className="rounded-xl p-4 sm:p-5 bg-white border border-slate-200 text-slate-900 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3.5">
           <div className="w-12 h-12 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-bold text-lg flex items-center justify-center shrink-0 overflow-hidden">
-            {profilePhoto ? (
-              <img src={profilePhoto} alt="Foto profil" className="w-full h-full object-cover" />
-            ) : (
-              (applicantName.trim() || 'P').charAt(0).toUpperCase()
-            )}
+            <AvatarImage
+              src={profilePhoto}
+              alt="Foto profil"
+              fallback={(applicantName.trim() || 'P').charAt(0).toUpperCase()}
+            />
           </div>
           <div className="space-y-0.5">
             <h2

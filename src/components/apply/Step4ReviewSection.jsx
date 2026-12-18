@@ -1,4 +1,5 @@
 import { FiArrowLeft, FiFileText } from 'react-icons/fi';
+import AvatarImage from '../common/AvatarImage';
 
 function Step4ReviewSection({ job, state }) {
   const {
@@ -47,13 +48,13 @@ function Step4ReviewSection({ job, state }) {
 
         <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3.5">
-            {profilePhoto ? (
-              <img src={profilePhoto} alt="Foto" className="w-12 h-12 rounded-full object-cover" />
-            ) : (
-              <div className="w-12 h-12 rounded-full bg-[#071f4a] text-white font-bold flex items-center justify-center">
-                {(applicantName.trim() || 'P').charAt(0).toUpperCase()}
-              </div>
-            )}
+            <div className="w-12 h-12 rounded-full bg-[#071f4a] text-white font-bold flex items-center justify-center shrink-0 overflow-hidden">
+              <AvatarImage
+                src={profilePhoto}
+                alt="Foto"
+                fallback={(applicantName.trim() || 'P').charAt(0).toUpperCase()}
+              />
+            </div>
             <div>
               <p className="text-sm font-semibold text-slate-900">{applicantName}</p>
               <p className="text-xs text-slate-600">{applicantEmail} · {applicantPhone}</p>

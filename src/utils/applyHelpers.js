@@ -79,9 +79,56 @@ export function buildSubmissionFormData({ job, values, applicantEmail, aiScreeni
   return formData;
 }
 
+/**
+ * Resize and compress a chosen profile photo file into a compact Data URL so
+ * it persists reliably in PostgreSQL across ephemeral container restarts.
+ */
+export function compressAvatarDataUrl(file, maxDim = 320, quality = 0.82) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve('');
+    reader.onload = () => {
+      const rawDataUrl = typeof reader.result === 'string' ? reader.result : '';
+      if (!rawDataUrl) {
+        resolve('');
+        return;
+      }
+      if (typeof document === 'undefined') {
+        resolve(rawDataUrl);
+        return;
+      }
+      const img = new Image();
+      img.onerror = () => resolve(rawDataUrl);
+      img.onload = () => {
+        const scale = Math.min(1, maxDim / Math.max(img.width || 1, img.height || 1));
+        const width = Math.max(1, Math.round((img.width || maxDim) * scale));
+        const height = Math.max(1, Math.round((img.height || maxDim) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(rawDataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        try {
+          const compressed = canvas.toDataURL('image/jpeg', quality);
+          resolve(compressed || rawDataUrl);
+        } catch {
+          resolve(rawDataUrl);
+        }
+      };
+      img.src = rawDataUrl;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
 export function syncServerProfileToForm({
   serverUser,
   dirty,
+  hasPendingLocalPhoto = false,
   setValue,
   setApplicantEmail,
   setProfilePhoto,
@@ -100,7 +147,7 @@ export function syncServerProfileToForm({
   if (typeof serverUser.email === 'string' && serverUser.email.trim()) {
     setApplicantEmail(serverUser.email.trim());
   }
-  if (!dirty.has('photo') && serverUser.avatarUrl) {
+  if (!hasPendingLocalPhoto && serverUser.avatarUrl) {
     setProfilePhoto(resolveUploadUrl(serverUser.avatarUrl));
   }
   if (!dirty.has('freshGrad') && typeof serverUser.isFreshGraduate === 'boolean') {

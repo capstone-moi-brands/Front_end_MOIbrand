@@ -1,5 +1,6 @@
 import { Controller } from 'react-hook-form';
 import { FiEdit2, FiMail, FiMapPin, FiPhone } from 'react-icons/fi';
+import AvatarImage from '../common/AvatarImage';
 
 function ContactInfoCard({
   fieldIdPrefix,
@@ -39,11 +40,11 @@ function ContactInfoCard({
 
       <div className="flex flex-col sm:flex-row sm:items-start gap-4">
         <div className="w-16 h-16 rounded-xl bg-slate-100 border border-slate-200 text-slate-800 font-bold text-2xl flex items-center justify-center shrink-0 overflow-hidden">
-          {profilePhoto ? (
-            <img src={profilePhoto} alt="Foto profil" className="w-full h-full object-cover" />
-          ) : (
-            (applicantName.trim() || 'P').charAt(0).toUpperCase()
-          )}
+          <AvatarImage
+            src={profilePhoto}
+            alt="Foto profil"
+            fallback={(applicantName.trim() || 'P').charAt(0).toUpperCase()}
+          />
         </div>
 
         {showContactInputs ? (

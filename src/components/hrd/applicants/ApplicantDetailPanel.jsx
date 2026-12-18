@@ -1,10 +1,12 @@
 import { motion } from 'framer-motion';
 import {
   FiCalendar,
+  FiCheck,
   FiCheckCircle,
   FiCpu,
   FiExternalLink,
   FiFileText,
+  FiLock,
   FiMessageSquare,
   FiSend,
 } from 'react-icons/fi';
@@ -22,11 +24,15 @@ function ApplicantDetailPanel({
   isStatusSaving,
   isNoteSaving,
   isAiPresetStatus,
+  pendingFinalStatus,
+  isDecisionLocked,
   noteForm,
   noteDraft,
   noteErrors,
   isLight,
-  onStatusChange,
+  onSelectStage,
+  onApplyFinalStatus,
+  onCancelPendingStatus,
   onSetNoteDraft,
   onSubmitNote,
 }) {
@@ -153,16 +159,19 @@ function ApplicantDetailPanel({
             <div className="flex flex-wrap gap-1.5">
               {HRD_DECISION_STATUSES.map((st) => {
                 const active = activeApplicant.status === st;
+                const isPending = !isDecisionLocked && pendingFinalStatus === st;
                 return (
                   <button
                     key={st}
                     type="button"
-                    disabled={isStatusSaving}
-                    onClick={() => onStatusChange(activeApplicant.id, st)}
+                    disabled={isStatusSaving || isDecisionLocked}
+                    onClick={() => onSelectStage(st)}
                     className={`px-3 py-1.5 rounded-full text-[11px] font-medium border transition-all cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${
                       active
                         ? 'bg-white text-[#12160e] border-white font-semibold shadow-sm'
-                        : 'bg-white/[0.05] text-white/70 border-white/12 hover:bg-white/[0.1] hover:text-white'
+                        : isPending
+                          ? 'bg-[#ef9c44]/20 text-[#ffd49e] border-[#ef9c44]/60 font-semibold shadow-sm'
+                          : 'bg-white/[0.05] text-white/70 border-white/12 hover:bg-white/[0.1] hover:text-white'
                     }`}
                   >
                     {active && <FiCheckCircle size={11} className="inline mr-1 -mt-0.5" />}
@@ -171,6 +180,53 @@ function ApplicantDetailPanel({
                 );
               })}
             </div>
+
+            {!isDecisionLocked && pendingFinalStatus && (
+              <div className="rounded-2xl bg-[#ef9c44]/10 border border-[#ef9c44]/35 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <div className="space-y-0.5">
+                  <p className="text-[11px] font-semibold text-white">
+                    Konfirmasi Keputusan Akhir: <span className="text-[#ffd49e]">{pendingFinalStatus}</span>
+                  </p>
+                  <p className="text-[10.5px] text-white/65 leading-snug">
+                    Setelah diterapkan, keputusan <span className="font-medium text-white/85">{pendingFinalStatus}</span>{' '}
+                    akan terkunci dan tidak dapat diubah lagi.
+                  </p>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    disabled={isStatusSaving}
+                    onClick={onCancelPendingStatus}
+                    className="px-3 py-1.5 rounded-full text-[11px] font-medium bg-white/[0.06] hover:bg-white/[0.12] border border-white/15 text-white/80 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    Batal
+                  </button>
+                  <button
+                    type="button"
+                    disabled={isStatusSaving}
+                    onClick={onApplyFinalStatus}
+                    className="btn-orange inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-[11px] font-semibold text-white cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {isStatusSaving ? (
+                      <span className="w-3 h-3 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                    ) : (
+                      <FiCheck size={12} />
+                    )}
+                    {isStatusSaving ? 'Menerapkan…' : `Terapkan (${pendingFinalStatus})`}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {isDecisionLocked && (
+              <div className="rounded-2xl bg-white/[0.04] border border-white/12 px-3 py-2 flex items-center gap-2 text-[10.5px] text-white/70">
+                <FiLock size={12} className="text-[#ef9c44] shrink-0" />
+                <span>
+                  Keputusan akhir (<span className="font-semibold text-white">{activeApplicant.status}</span>) sudah
+                  diterapkan dan terkunci. Tahap seleksi tidak dapat diubah lagi.
+                </span>
+              </div>
+            )}
 
             <p className="text-[10.5px] text-white/50">
               {isAiPresetStatus && (

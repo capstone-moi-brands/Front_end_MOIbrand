@@ -12,6 +12,8 @@ function buildProfileFormData(payload) {
   formData.append("skills", JSON.stringify(payload.skills || []));
   if (payload.avatarFile instanceof File) {
     formData.append("avatar", payload.avatarFile);
+  } else if (typeof payload.avatarUrl === "string" && payload.avatarUrl.trim()) {
+    formData.append("avatarUrl", payload.avatarUrl.trim());
   }
   return formData;
 }
@@ -20,6 +22,10 @@ export const profileApi = {
   get: () => apiRequest("/api/profile"),
   update: (payload) => {
     const hasAvatarFile = payload?.avatarFile instanceof File;
+    const avatarUrl =
+      typeof payload?.avatarUrl === "string" && payload.avatarUrl.trim()
+        ? payload.avatarUrl.trim()
+        : undefined;
     return apiRequest("/api/profile", {
       method: "PUT",
       body: hasAvatarFile
@@ -33,6 +39,7 @@ export const profileApi = {
             education: payload.education || [],
             certifications: payload.certifications || [],
             skills: payload.skills || [],
+            ...(avatarUrl ? { avatarUrl } : {}),
           }),
     });
   },

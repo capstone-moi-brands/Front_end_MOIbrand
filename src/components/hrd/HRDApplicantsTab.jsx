@@ -14,6 +14,7 @@ import { useTheme } from '../../context/ThemeContext';
 import { applicantNoteSchema } from '../../schemas/hrdSchema';
 
 const AI_PRESET_STATUSES = ['Masuk', 'Screening'];
+const FINAL_DECISION_STATUSES = ['Diterima', 'Ditolak'];
 
 function HRDApplicantsTab({
   applications,
@@ -70,6 +71,54 @@ function HRDApplicantsTab({
 
   const [emailSentByApplicant, setEmailSentByApplicant] = useState({});
   const [emailError, setEmailError] = useState({ id: null, message: '' });
+  const [pendingFinalByApplicant, setPendingFinalByApplicant] = useState({});
+
+  const isDecisionLocked = Boolean(
+    activeApplicant && FINAL_DECISION_STATUSES.includes(activeApplicant.status),
+  );
+  const pendingFinalStatus =
+    activeApplicant && !isDecisionLocked ? pendingFinalByApplicant[activeApplicant.id] || null : null;
+
+  const handleSelectStage = async (nextStatus) => {
+    if (!activeApplicant || isDecisionLocked || isStatusSaving) return;
+    const id = activeApplicant.id;
+    if (FINAL_DECISION_STATUSES.includes(nextStatus)) {
+      setPendingFinalByApplicant((prev) => ({ ...prev, [id]: nextStatus }));
+      return;
+    }
+    setPendingFinalByApplicant((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+    await onStatusChange(id, nextStatus);
+  };
+
+  const handleApplyFinalStatus = async () => {
+    if (!activeApplicant || !pendingFinalStatus || isDecisionLocked || isStatusSaving) return;
+    const id = activeApplicant.id;
+    const ok = await onStatusChange(id, pendingFinalStatus);
+    if (ok) {
+      setPendingFinalByApplicant((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    }
+  };
+
+  const handleCancelPendingStatus = () => {
+    if (!activeApplicant || isStatusSaving) return;
+    const id = activeApplicant.id;
+    setPendingFinalByApplicant((prev) => {
+      if (!prev[id]) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
+  };
 
   const statusDefaultNote = activeApplicant ? getDefaultHrdNoteForStatus(activeApplicant.status) : '';
   const noteDraftKey = activeApplicant ? `${activeApplicant.id}:${activeApplicant.status}` : '';
@@ -299,11 +348,15 @@ function HRDApplicantsTab({
           isStatusSaving={isStatusSaving}
           isNoteSaving={isNoteSaving}
           isAiPresetStatus={AI_PRESET_STATUSES.includes(activeApplicant?.status)}
+          pendingFinalStatus={pendingFinalStatus}
+          isDecisionLocked={isDecisionLocked}
           noteForm={noteForm}
           noteDraft={noteDraft}
           noteErrors={noteErrors}
           isLight={isLight}
-          onStatusChange={onStatusChange}
+          onSelectStage={handleSelectStage}
+          onApplyFinalStatus={handleApplyFinalStatus}
+          onCancelPendingStatus={handleCancelPendingStatus}
           onSetNoteDraft={setNoteDraft}
           onSubmitNote={onSubmitNote}
           screeningProps={{
