@@ -1,73 +1,150 @@
-import { useMemo, useState } from 'react';
-import { motion } from 'framer-motion';
-import { FiSave, FiX } from 'react-icons/fi';
+﻿import { useEffect, useMemo, useState } from "react";
+import { motion } from "framer-motion";
+import { FiSave, FiX } from "react-icons/fi";
 import {
   BRAND_OPTIONS,
   DEPARTMENT_OPTIONS,
   getBrandMeta,
   syncVacancyFields,
-} from '../../data/jobs';
-import { V57_EASE, getGlassCardStyle } from './hrdTheme';
-import { useTheme } from '../../context/ThemeContext';
+} from "../../data/jobs";
+import { V57_EASE, getGlassCardStyle } from "./hrdTheme";
+import { useTheme } from "../../context/ThemeContext";
 
 const DESCRIPTION_PLACEHOLDER =
-  'Contoh:\nMenjalankan standar operasional MOI Fresh secara konsisten.\nMenjaga kualitas produk dan pelayanan pelanggan.';
+  "Contoh:\nMenjalankan standar operasional MOI Fresh secara konsisten.\nMenjaga kualitas produk dan pelayanan pelanggan.";
 const SPECIFICATION_PLACEHOLDER =
-  'Contoh:\nPendidikan minimal SMA/SMK sederajat.\nJujur, teliti, dan siap bekerja dalam tim.';
+  "Contoh:\nPendidikan minimal SMA/SMK sederajat.\nJujur, teliti, dan siap bekerja dalam tim.";
 
 // Ubah nilai field lowongan (array string, string JSON array, atau string
 // multi-baris dari backend) menjadi teks multi-baris apa adanya untuk textarea.
 function resolveInitialText(job, keys) {
-  if (!job) return '';
+  if (!job) return "";
   for (const key of keys) {
     const value = job[key];
-    if (Array.isArray(value) && value.length) return value.join('\n');
-    if (typeof value === 'string' && value.trim()) return value;
+    if (Array.isArray(value) && value.length) return value.join("\n");
+    if (typeof value === "string" && value.trim()) return value;
   }
-  return '';
+  return "";
+}
+
+const DRAFT_KEY_PREFIX = "moi_hrd_vacancy_draft_";
+
+function readDraft(key) {
+  try {
+    return JSON.parse(localStorage.getItem(key)) || {};
+  } catch {
+    return {};
+  }
 }
 
 function HRDVacancyModal({ initialJob, onClose, onSave }) {
   const { isLight } = useTheme();
   const isEditing = Boolean(initialJob);
 
-  const [roleTitle, setRoleTitle] = useState(initialJob?.roleTitle || '');
-  const [brandName, setBrandName] = useState(initialJob?.name || '');
-  const [department, setDepartment] = useState(initialJob?.department || '');
-  const [workType, setWorkType] = useState(initialJob?.workType || '');
-  const [address, setAddress] = useState(initialJob?.address || '');
-  const [priority, setPriority] = useState(initialJob?.priority || '');
-  const [totalSlot, setTotalSlot] = useState(
-    initialJob?.totalSlot !== undefined && initialJob?.totalSlot !== null
-      ? String(initialJob.totalSlot)
-      : ''
-  );
-  const [filledSlot, setFilledSlot] = useState(
-    initialJob?.filledSlot !== undefined && initialJob?.filledSlot !== null
-      ? String(initialJob.filledSlot)
-      : ''
-  );
-  const [openDateISO, setOpenDateISO] = useState(initialJob?.openDateISO || '');
-  const [deadlineISO, setDeadlineISO] = useState(initialJob?.deadlineISO || '');
+  const draftKey = `${DRAFT_KEY_PREFIX}${initialJob?.id ?? "new"}`;
+  // Nilai awal = data lowongan, ditimpa draft dari localStorage bila ada.
+  const [init] = useState(() => ({
+    roleTitle: initialJob?.roleTitle || "",
+    brandName: initialJob?.name || "",
+    department: initialJob?.department || "",
+    workType: initialJob?.workType || "",
+    address: initialJob?.address || "",
+    priority: initialJob?.priority || "",
+    totalSlot:
+      initialJob?.totalSlot !== undefined && initialJob?.totalSlot !== null
+        ? String(initialJob.totalSlot)
+        : "",
+    filledSlot:
+      initialJob?.filledSlot !== undefined && initialJob?.filledSlot !== null
+        ? String(initialJob.filledSlot)
+        : "",
+    openDateISO: initialJob?.openDateISO || "",
+    deadlineISO: initialJob?.deadlineISO || "",
+    autoCloseByDeadline: initialJob?.autoCloseByDeadline ?? true,
+    isOpen: initialJob?.isOpen ?? true,
+    descriptionText: resolveInitialText(initialJob, [
+      "jobDescription",
+      "description",
+      "responsibilities",
+    ]),
+    specText: resolveInitialText(initialJob, [
+      "specifications",
+      "requirements",
+      "requirement",
+    ]),
+    ...readDraft(draftKey),
+  }));
+
+  const [roleTitle, setRoleTitle] = useState(init.roleTitle);
+  const [brandName, setBrandName] = useState(init.brandName);
+  const [department, setDepartment] = useState(init.department);
+  const [workType, setWorkType] = useState(init.workType);
+  const [address, setAddress] = useState(init.address);
+  const [priority, setPriority] = useState(init.priority);
+  const [totalSlot, setTotalSlot] = useState(init.totalSlot);
+  const [filledSlot, setFilledSlot] = useState(init.filledSlot);
+  const [openDateISO, setOpenDateISO] = useState(init.openDateISO);
+  const [deadlineISO, setDeadlineISO] = useState(init.deadlineISO);
   const [autoCloseByDeadline, setAutoCloseByDeadline] = useState(
-    initialJob?.autoCloseByDeadline ?? true
+    init.autoCloseByDeadline,
   );
-  const [isOpen, setIsOpen] = useState(initialJob?.isOpen ?? true);
-  // Mode tambah lowongan dimulai kosong tanpa autofill agar HRD mengisi data asli.
-  const [descriptionText, setDescriptionText] = useState(() =>
-    resolveInitialText(initialJob, ['jobDescription', 'description', 'responsibilities'])
-  );
-  const [specText, setSpecText] = useState(() =>
-    resolveInitialText(initialJob, ['specifications', 'requirements', 'requirement'])
-  );
-  const [error, setError] = useState('');
+  const [isOpen, setIsOpen] = useState(init.isOpen);
+  const [descriptionText, setDescriptionText] = useState(init.descriptionText);
+  const [specText, setSpecText] = useState(init.specText);
+
+  // Simpan otomatis setiap perubahan agar tidak hilang saat modal ditutup.
+  useEffect(() => {
+    try {
+      localStorage.setItem(
+        draftKey,
+        JSON.stringify({
+          roleTitle,
+          brandName,
+          department,
+          workType,
+          address,
+          priority,
+          totalSlot,
+          filledSlot,
+          openDateISO,
+          deadlineISO,
+          autoCloseByDeadline,
+          isOpen,
+          descriptionText,
+          specText,
+        }),
+      );
+    } catch {
+      /* storage penuh / diblokir: abaikan */
+    }
+  }, [
+    draftKey,
+    roleTitle,
+    brandName,
+    department,
+    workType,
+    address,
+    priority,
+    totalSlot,
+    filledSlot,
+    openDateISO,
+    deadlineISO,
+    autoCloseByDeadline,
+    isOpen,
+    descriptionText,
+    specText,
+  ]);
+  const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
 
   // Sertakan brand/departemen asli yang belum ada di daftar opsi agar mode edit
   // menampilkan data lowongan apa adanya, bukan kosong / pilihan default.
   const brandOptions = useMemo(() => {
     if (brandName && !BRAND_OPTIONS.some((b) => b.name === brandName)) {
-      return [{ ...getBrandMeta(brandName), name: brandName }, ...BRAND_OPTIONS];
+      return [
+        { ...getBrandMeta(brandName), name: brandName },
+        ...BRAND_OPTIONS,
+      ];
     }
     return BRAND_OPTIONS;
   }, [brandName]);
@@ -82,7 +159,7 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
   const parsedTotalSlot = Math.max(0, Number(totalSlot) || 0);
   const parsedFilledSlot = Math.min(
     Math.max(1, parsedTotalSlot || 1),
-    Math.max(0, Number(filledSlot) || 0)
+    Math.max(0, Number(filledSlot) || 0),
   );
 
   const handleSubmit = async (e) => {
@@ -90,42 +167,45 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
     if (saving) return;
 
     const jobDescription = descriptionText
-      .split('\n')
+      .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
     const specifications = specText
-      .split('\n')
+      .split("\n")
       .map((line) => line.trim())
       .filter(Boolean);
 
     if (!roleTitle.trim()) {
-      setError('Nama posisi wajib diisi.');
+      setError("Nama posisi wajib diisi.");
       return;
     }
     if (!brandName) {
-      setError('Pilih Brand / Unit terlebih dahulu.');
+      setError("Pilih Brand / Unit terlebih dahulu.");
       return;
     }
     if (!department.trim()) {
-      setError('Pilih Divisi / Departemen terlebih dahulu.');
+      setError("Pilih Divisi / Departemen terlebih dahulu.");
       return;
     }
     if (parsedTotalSlot < 1) {
-      setError('Kuota dibuka minimal 1 posisi.');
+      setError("Kuota dibuka minimal 1 posisi.");
       return;
     }
     if (jobDescription.length === 0) {
-      setError('Deskripsi tugas wajib diisi (minimal 1 poin).');
+      setError("Deskripsi tugas wajib diisi (minimal 1 poin).");
       return;
     }
     if (specifications.length === 0) {
-      setError('Kualifikasi wajib diisi (minimal 1 poin).');
+      setError("Kualifikasi wajib diisi (minimal 1 poin).");
       return;
     }
-    setError('');
+    setError("");
 
     const safeTotal = Math.max(1, parsedTotalSlot);
-    const safeFilled = Math.min(safeTotal, Math.max(0, Number(filledSlot) || 0));
+    const safeFilled = Math.min(
+      safeTotal,
+      Math.max(0, Number(filledSlot) || 0),
+    );
     const brandMeta = getBrandMeta(brandName);
 
     const nextJob = syncVacancyFields({
@@ -136,11 +216,11 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       logo: brandMeta.logo,
       accent: brandMeta.accent,
       borderGlow: brandMeta.borderGlow,
-      company: initialJob?.company || 'PT Tangga Hijau Kreasi',
+      company: initialJob?.company || "PT Tangga Hijau Kreasi",
       department: department.trim(),
       workType: workType.trim(),
       address: address.trim(),
-      priority: priority || 'new',
+      priority: priority || "new",
       totalSlot: safeTotal,
       filledSlot: safeFilled,
       remainingSlot: Math.max(0, safeTotal - safeFilled),
@@ -148,13 +228,13 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       deadlineISO,
       autoCloseByDeadline,
       isOpen: safeFilled >= safeTotal ? false : isOpen,
-      postedAt: initialJob?.postedAt || 'Baru ditambahkan HRD',
+      postedAt: initialJob?.postedAt || "Baru ditambahkan HRD",
       applicantNote:
         safeFilled >= safeTotal
-          ? 'Kuota terpenuhi'
+          ? "Kuota terpenuhi"
           : safeTotal - safeFilled === 1
-            ? 'Sisa 1 slot terakhir'
-            : 'Lowongan aktif',
+            ? "Sisa 1 slot terakhir"
+            : "Lowongan aktif",
       skills:
         Array.isArray(initialJob?.skills) && initialJob.skills.length > 0
           ? initialJob.skills
@@ -162,12 +242,13 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       jobDescription,
       specifications,
       questionsPreview: initialJob?.questionsPreview || [
-        'Berapa gaji bulanan yang kamu inginkan?',
-        'Kualifikasi pendidikan mana yang kamu miliki?',
-        'Apakah kamu bersedia bekerja shift atau bepergian saat dibutuhkan?',
+        "Berapa gaji bulanan yang kamu inginkan?",
+        "Kualifikasi pendidikan mana yang kamu miliki?",
+        "Apakah kamu bersedia bekerja shift atau bepergian saat dibutuhkan?",
       ],
-      companyIndustry: initialJob?.companyIndustry || 'Food & Beverage · MOI Fresh Group',
-      companySize: initialJob?.companySize || '50–200 karyawan',
+      companyIndustry:
+        initialJob?.companyIndustry || "Food & Beverage · MOI Fresh Group",
+      companySize: initialJob?.companySize || "50–200 karyawan",
     });
 
     setSaving(true);
@@ -175,10 +256,11 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
       // Tambah lowongan memanggil POST /api/jobs di parent. Bila server menolak,
       // error ditampilkan di modal ini dan modal tetap terbuka.
       await onSave(nextJob, isEditing);
+      localStorage.removeItem(draftKey);
     } catch (saveError) {
       setError(
         saveError?.message ||
-          'Gagal mempublikasikan lowongan ke server. Silakan coba lagi.'
+          "Gagal mempublikasikan lowongan ke server. Silakan coba lagi.",
       );
     } finally {
       setSaving(false);
@@ -188,14 +270,14 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
   return (
     <div
       className={`fixed inset-0 z-[70] flex items-center justify-center backdrop-blur-md p-4 overflow-y-auto ${
-        isLight ? 'bg-black/35' : 'bg-black/70'
+        isLight ? "bg-black/35" : "bg-black/70"
       }`}
       onClick={onClose}
     >
       <motion.div
-        initial={{ opacity: 0, scale: 0.94, y: 14, filter: 'blur(10px)' }}
-        animate={{ opacity: 1, scale: 1, y: 0, filter: 'blur(0px)' }}
-        exit={{ opacity: 0, scale: 0.94, y: 10, filter: 'blur(10px)' }}
+        initial={{ opacity: 0, scale: 0.94, y: 14, filter: "blur(10px)" }}
+        animate={{ opacity: 1, scale: 1, y: 0, filter: "blur(0px)" }}
+        exit={{ opacity: 0, scale: 0.94, y: 10, filter: "blur(10px)" }}
         transition={{ duration: 0.25, ease: V57_EASE }}
         style={getGlassCardStyle(isLight)}
         className="w-full max-w-2xl rounded-3xl border border-white/20 p-5 sm:p-6 text-white my-auto max-h-[90vh] overflow-y-auto"
@@ -207,7 +289,9 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               Pengaturan Posisi &amp; Kuota
             </span>
             <h3 className="font-serif-display text-xl font-semibold text-white mt-0.5">
-              {isEditing ? 'Edit Detail Lowongan' : 'Tambah Lowongan Kerja Baru'}
+              {isEditing
+                ? "Edit Detail Lowongan"
+                : "Tambah Lowongan Kerja Baru"}
             </h3>
           </div>
           <button
@@ -220,7 +304,11 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
           </button>
         </div>
 
-        <form onSubmit={handleSubmit} autoComplete="off" className="space-y-4 pt-4">
+        <form
+          onSubmit={handleSubmit}
+          autoComplete="off"
+          className="space-y-4 pt-4"
+        >
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
             <div className="sm:col-span-2">
               <label className="block text-[11px] font-medium text-white/70 mb-1">
@@ -286,13 +374,14 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                 value={totalSlot}
                 onChange={(e) => {
                   const raw = e.target.value;
-                  if (raw === '') {
-                    setTotalSlot('');
+                  if (raw === "") {
+                    setTotalSlot("");
                     return;
                   }
                   const nextTotal = Math.max(1, Math.min(99, Number(raw) || 1));
                   setTotalSlot(String(nextTotal));
-                  if (parsedFilledSlot > nextTotal) setFilledSlot(String(nextTotal));
+                  if (parsedFilledSlot > nextTotal)
+                    setFilledSlot(String(nextTotal));
                 }}
                 placeholder="Contoh: 3"
                 className="w-full px-3 py-2 rounded-xl bg-white/[0.06] border border-white/15 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-[#ef9c44]"
@@ -311,12 +400,15 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
                 value={filledSlot}
                 onChange={(e) => {
                   const raw = e.target.value;
-                  if (raw === '') {
-                    setFilledSlot('');
+                  if (raw === "") {
+                    setFilledSlot("");
                     return;
                   }
                   const maxAllowed = Math.max(1, parsedTotalSlot || 99);
-                  const val = Math.max(0, Math.min(maxAllowed, Number(raw) || 0));
+                  const val = Math.max(
+                    0,
+                    Math.min(maxAllowed, Number(raw) || 0),
+                  );
                   setFilledSlot(String(val));
                 }}
                 placeholder="0"
@@ -324,7 +416,9 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               />
               {parsedTotalSlot > 0 && (
                 <p className="text-[10px] text-[#9be276] mt-1">
-                  Sisa slot tersedia: {Math.max(0, parsedTotalSlot - parsedFilledSlot)} dari {parsedTotalSlot}
+                  Sisa slot tersedia:{" "}
+                  {Math.max(0, parsedTotalSlot - parsedFilledSlot)} dari{" "}
+                  {parsedTotalSlot}
                 </p>
               )}
             </div>
@@ -356,7 +450,9 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-white/70 mb-1">Prioritas</label>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Prioritas
+              </label>
               <select
                 autoComplete="off"
                 value={priority}
@@ -371,7 +467,9 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
             </div>
 
             <div>
-              <label className="block text-[11px] font-medium text-white/70 mb-1">Tipe Kerja</label>
+              <label className="block text-[11px] font-medium text-white/70 mb-1">
+                Tipe Kerja
+              </label>
               <input
                 type="text"
                 autoComplete="off"
@@ -470,7 +568,11 @@ function HRDVacancyModal({ initialJob, onClose, onSave }) {
               ) : (
                 <FiSave size={13} />
               )}
-              {saving ? 'Menyimpan…' : isEditing ? 'Simpan Perubahan' : 'Publikasikan Lowongan'}
+              {saving
+                ? "Menyimpan…"
+                : isEditing
+                  ? "Simpan Perubahan"
+                  : "Publikasikan Lowongan"}
             </button>
           </div>
         </form>

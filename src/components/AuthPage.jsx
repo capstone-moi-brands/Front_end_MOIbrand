@@ -15,7 +15,6 @@ import { useTheme } from "../context/ThemeContext";
 import ThemeSwitch from "./ThemeSwitch";
 import MoiBrandMark from "./MoiBrandMark";
 
-// Daftar email yang pernah dipakai login (hanya email, untuk auto-fill & shortcut di UI)
 const REMEMBERED_EMAILS_KEY = "moi_fresh_remembered_emails_v1";
 
 function loadRememberedEmails() {

@@ -1,10 +1,11 @@
-import { useState, useEffect, useCallback, useRef } from 'react';
+﻿import { useState, useEffect, useCallback, useRef } from 'react';
 import Navbar from '../components/Navbar';
 import Hero from '../components/Hero';
 import VariantsDetailSection from '../components/VariantsDetailSection';
 import AboutMoiSection from '../components/AboutMoiSection';
 import TeamSection from '../components/TeamSection';
 import products from '../data/products';
+import SmoothScroll from '../components/SmoothScroll';
 import { useAuth } from '../context/AuthContext';
 
 function LandingPage() {
@@ -59,6 +60,7 @@ function LandingPage() {
   }, [signOut]);
 
   return (
+    <SmoothScroll>
     <div className="relative min-h-screen w-full overflow-x-hidden bg-[#0a0d07] text-white">
       <Navbar user={user} onSignOut={handleSignOut} />
 
@@ -80,6 +82,7 @@ function LandingPage() {
         <TeamSection />
       </main>
     </div>
+    </SmoothScroll>
   );
 }
 

@@ -4,7 +4,7 @@
     <meta charset="UTF-8" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>MOI Fresh — Kesegaran Alami & Makanan Sehat</title>
+    <title>MOI® – Hidup Sehat? Mudah dengan #LangkahKecil!</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -14,11 +14,14 @@
     <script>
       (function () {
         try {
-          var t = localStorage.getItem('moi_fresh_theme_v2') === 'dark' ? 'dark' : 'light';
+          var t =
+            localStorage.getItem("moi_fresh_theme_v2") === "dark"
+              ? "dark"
+              : "light";
           var r = document.documentElement;
-          r.setAttribute('data-theme', t);
-          r.classList.toggle('light', t === 'light');
-          r.classList.toggle('dark', t === 'dark');
+          r.setAttribute("data-theme", t);
+          r.classList.toggle("light", t === "light");
+          r.classList.toggle("dark", t === "dark");
           r.style.colorScheme = t;
         } catch (e) {}
       })();

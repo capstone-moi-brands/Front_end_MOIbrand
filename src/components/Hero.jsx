@@ -1,16 +1,24 @@
-import { useEffect } from 'react';
-import { AnimatePresence, motion, useMotionValue, useSpring, useTransform } from 'framer-motion';
-import { FiInstagram } from 'react-icons/fi';
-import { FaTiktok } from 'react-icons/fa';
-import FloatingElements from './FloatingElements';
-import ProductThumbnails from './ProductThumbnails';
-import { sharedAmbientGarnishes } from '../data/products';
-import { useTheme } from '../context/ThemeContext';
+import { useEffect } from "react";
+import {
+  AnimatePresence,
+  motion,
+  useMotionValue,
+  useSpring,
+  useTransform,
+} from "framer-motion";
+import { FiInstagram } from "react-icons/fi";
+import { FaTiktok } from "react-icons/fa";
+import FloatingElements from "./FloatingElements";
+import ProductThumbnails from "./ProductThumbnails";
+import { sharedAmbientGarnishes } from "../data/products";
+import { useTheme } from "../context/ThemeContext";
 
 function Hero({ products, activeIndex, onThumbnailClick }) {
   const { isLight } = useTheme();
   const product = products[activeIndex];
-  const heroBg = isLight ? product.lightBgGradient || product.bgGradient : product.bgGradient;
+  const heroBg = isLight
+    ? product.lightBgGradient || product.bgGradient
+    : product.bgGradient;
   const heroSpot = isLight
     ? product.lightSpotlightColor || product.spotlightColor
     : product.spotlightColor;
@@ -31,8 +39,8 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
       rawMouseX.set(nx);
       rawMouseY.set(ny);
     };
-    window.addEventListener('mousemove', handleMouseMove, { passive: true });
-    return () => window.removeEventListener('mousemove', handleMouseMove);
+    window.addEventListener("mousemove", handleMouseMove, { passive: true });
+    return () => window.removeEventListener("mousemove", handleMouseMove);
   }, [rawMouseX, rawMouseY]);
 
   return (
@@ -43,13 +51,13 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
       {/* Crossfading moody background gradient */}
       <AnimatePresence>
         <motion.div
-          key={`${product.id}-${isLight ? 'light' : 'dark'}-bg`}
+          key={`${product.id}-${isLight ? "light" : "dark"}-bg`}
           className="absolute inset-0 z-0"
           style={{ background: heroBg }}
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          transition={{ duration: 0.75, ease: 'easeInOut' }}
+          transition={{ duration: 0.75, ease: "easeInOut" }}
         />
       </AnimatePresence>
 
@@ -105,10 +113,10 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
                 <h1
                   className={`font-serif-display font-semibold text-white leading-[1.14] tracking-[-0.01em] mb-4 whitespace-pre-line ${
                     isLight
-                      ? 'drop-shadow-[0_2px_12px_rgba(255,255,255,0.6)]'
-                      : 'drop-shadow-[0_4px_20px_rgba(0,0,0,0.4)]'
+                      ? "drop-shadow-[0_2px_12px_rgba(255,255,255,0.6)]"
+                      : "drop-shadow-[0_4px_20px_rgba(0,0,0,0.4)]"
                   }`}
-                  style={{ fontSize: 'clamp(1.75rem, 2.75vw, 2.85rem)' }}
+                  style={{ fontSize: "clamp(1.75rem, 2.75vw, 2.85rem)" }}
                 >
                   {product.title}
                 </h1>
@@ -134,7 +142,7 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
             {/* Ground shadow under cup/bowl */}
             <div
               className={`absolute bottom-[3%] w-[190px] sm:w-[240px] h-[30px] rounded-full blur-xl pointer-events-none z-[12] transition-colors duration-500 ${
-                isLight ? 'bg-[#3d311f]/25' : 'bg-black/75'
+                isLight ? "bg-[#3d311f]/25" : "bg-black/75"
               }`}
             />
 
@@ -172,15 +180,19 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
                     alt={product.name}
                     draggable={false}
                     animate={{ y: [0, -6, 0] }}
-                    transition={{ duration: 4.8, repeat: Infinity, ease: 'easeInOut' }}
+                    transition={{
+                      duration: 4.8,
+                      repeat: Infinity,
+                      ease: "easeInOut",
+                    }}
                     className={`${
-                      product.imageType === 'cup'
-                        ? 'h-[260px] sm:h-[320px] lg:h-[min(62vh,440px)] w-auto object-contain select-none'
-                        : 'w-[230px] sm:w-[290px] lg:w-[min(27vw,375px)] h-auto object-contain select-none mb-2 lg:mb-4'
+                      product.imageType === "cup"
+                        ? "h-[260px] sm:h-[320px] lg:h-[min(62vh,440px)] w-auto object-contain select-none"
+                        : "w-[230px] sm:w-[290px] lg:w-[min(27vw,375px)] h-auto object-contain select-none mb-2 lg:mb-4"
                     } ${
                       isLight
-                        ? 'drop-shadow-[0_18px_28px_rgba(45,35,18,0.22)]'
-                        : 'drop-shadow-[0_24px_38px_rgba(0,0,0,0.7)]'
+                        ? "drop-shadow-[0_18px_28px_rgba(45,35,18,0.22)]"
+                        : "drop-shadow-[0_24px_38px_rgba(0,0,0,0.7)]"
                     }`}
                   />
                 </motion.div>
@@ -193,15 +205,19 @@ function Hero({ products, activeIndex, onThumbnailClick }) {
             <motion.div
               initial={{ opacity: 0, x: 30 }}
               animate={{ opacity: 1, x: 0 }}
-              transition={{ duration: 0.75, delay: 0.15, ease: [0.22, 1, 0.36, 1] }}
+              transition={{
+                duration: 0.75,
+                delay: 0.15,
+                ease: [0.22, 1, 0.36, 1],
+              }}
               className="w-full"
             >
               <h2 className="font-serif-display italic text-[1.3rem] sm:text-[1.5rem] font-medium text-[#f4f1ea] mb-2 tracking-wide">
                 Varian Utama Kami
               </h2>
               <p className="text-[12px] sm:text-[12.5px] text-white/75 leading-[1.55] mb-5 max-w-[320px]">
-                Small-batch ingredients over crystal-clear ice.
-                Refreshing, smooth and made to order.
+                Small-batch ingredients over crystal-clear ice. Refreshing,
+                smooth and made to order.
               </p>
 
               <ProductThumbnails

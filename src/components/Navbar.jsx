@@ -1,23 +1,30 @@
-import { useState, useEffect } from 'react';
-import { Link } from 'react-router-dom';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FiMenu, FiX, FiLogOut, FiUser } from 'react-icons/fi';
-import { isHrdUser } from '../data/jobs';
-import ThemeSwitch from './ThemeSwitch';
-import MoiBrandMark from './MoiBrandMark';
+﻿import { useState, useEffect } from "react";
+import { Link } from "react-router-dom";
+import { Link as ScrollLink } from "react-scroll";
+import { motion, AnimatePresence } from "framer-motion";
+import { FiMenu, FiX, FiLogOut, FiUser } from "react-icons/fi";
+import { isHrdUser } from "../data/jobs";
+import ThemeSwitch from "./ThemeSwitch";
+import MoiBrandMark from "./MoiBrandMark";
 
 const navLinks = [
-  { label: 'Home', href: '#home' },
-  { label: 'Varian & Manfaat', href: '#menu' },
-  { label: 'Tentang MOI', href: '#tentang-moi' },
-  { label: 'Tim Kami', href: '#tentang-kami' },
+  { label: "Home", to: "home" },
+  { label: "Varian & Manfaat", to: "menu" },
+  { label: "Tentang MOI", to: "tentang-moi" },
+  { label: "Tim Kami", to: "tentang-kami" },
 ];
 
 function MoiFreshLogo() {
   return (
-    <a href="#home" aria-label="Beranda MOI" className="inline-flex items-center">
+    <ScrollLink
+      to="home"
+      smooth
+      duration={700}
+      aria-label="Beranda MOI"
+      className="inline-flex items-center cursor-pointer"
+    >
       <MoiBrandMark size="md" />
-    </a>
+    </ScrollLink>
   );
 }
 
@@ -27,12 +34,12 @@ function Navbar({ user, onSignOut }) {
 
   const isHrd = isHrdUser(user);
   // Dashboard tujuan mengikuti role: HRD ke /hrd, pelamar ke /jobs.
-  const dashboardPath = isHrd ? '/hrd' : '/jobs';
+  const dashboardPath = isHrd ? "/hrd" : "/jobs";
 
   useEffect(() => {
     const handleScroll = () => setScrolled(window.scrollY > 30);
-    window.addEventListener('scroll', handleScroll, { passive: true });
-    return () => window.removeEventListener('scroll', handleScroll);
+    window.addEventListener("scroll", handleScroll, { passive: true });
+    return () => window.removeEventListener("scroll", handleScroll);
   }, []);
 
   return (
@@ -42,8 +49,8 @@ function Navbar({ user, onSignOut }) {
       transition={{ duration: 0.7, ease: [0.22, 1, 0.36, 1] }}
       className={`fixed top-0 left-0 right-0 z-50 transition-all duration-500 ${
         scrolled
-          ? 'bg-[#0b0e08]/85 backdrop-blur-md border-b border-white/[0.06] shadow-[0_8px_30px_rgba(0,0,0,0.45)]'
-          : 'bg-transparent'
+          ? "bg-[#0b0e08]/85 backdrop-blur-md border-b border-white/[0.06] shadow-[0_8px_30px_rgba(0,0,0,0.45)]"
+          : "bg-transparent"
       }`}
     >
       <div className="max-w-[1440px] mx-auto px-6 sm:px-10 lg:px-14 py-4 flex items-center justify-between">
@@ -52,14 +59,19 @@ function Navbar({ user, onSignOut }) {
         {/* Desktop Nav */}
         <div className="hidden md:flex items-center gap-7">
           {navLinks.map((link) => (
-            <a
+            <ScrollLink
               key={link.label}
-              href={link.href}
-              className="text-[13.5px] font-normal text-white/85 hover:text-white transition-colors duration-200 relative group"
+              to={link.to}
+              smooth
+              spy
+              duration={10}
+              offset={link.to === "home" ? 0 : -72}
+              activeClass="text-white"
+              className="text-[13.5px] font-normal text-white/85 hover:text-white transition-colors duration-200 relative group cursor-pointer"
             >
               {link.label}
               <span className="nav-underline absolute -bottom-1.5 left-0 w-0 h-[1.5px] bg-[#e88a2e] rounded-full transition-all duration-300 group-hover:w-full" />
-            </a>
+            </ScrollLink>
           ))}
 
           <Link
@@ -131,21 +143,24 @@ function Navbar({ user, onSignOut }) {
         {mobileOpen && (
           <motion.div
             initial={{ opacity: 0, height: 0 }}
-            animate={{ opacity: 1, height: 'auto' }}
+            animate={{ opacity: 1, height: "auto" }}
             exit={{ opacity: 0, height: 0 }}
             transition={{ duration: 0.28 }}
             className="md:hidden overflow-hidden bg-[#0e120a]/95 backdrop-blur-xl border-t border-white/10"
           >
             <div className="px-6 py-4 flex flex-col gap-1">
               {navLinks.map((link) => (
-                <a
+                <ScrollLink
                   key={link.label}
-                  href={link.href}
+                  to={link.to}
+                  smooth
+                  duration={700}
+                  offset={link.to === "home" ? 0 : -72}
                   onClick={() => setMobileOpen(false)}
-                  className="py-3 text-sm text-white/85 hover:text-[#e88a2e] transition-colors border-b border-white/[0.06]"
+                  className="py-3 text-sm text-white/85 hover:text-[#e88a2e] transition-colors border-b border-white/[0.06] cursor-pointer"
                 >
                   {link.label}
-                </a>
+                </ScrollLink>
               ))}
 
               <Link
