@@ -141,3 +141,26 @@ export function normalizeJobList(result) {
     .map(normalizeJob)
     .filter(Boolean);
 }
+
+/**
+ * Build the full POST/PUT /api/jobs payload so database columns stay intact
+ * when HRD creates or updates a vacancy.
+ */
+export function buildJobPayload(job) {
+  return {
+    title: job.roleTitle,
+    brand: job.name,
+    department: job.department,
+    quota: job.totalSlot,
+    filledQuota: job.filledSlot,
+    openDate: job.openDateISO,
+    closeDate: job.deadlineISO,
+    priority: job.priority,
+    jobType: job.workType,
+    location: job.address,
+    isOpen: job.isOpen,
+    description: job.jobDescription,
+    requirements: job.specifications,
+    status: job.isOpen ? "open" : "closed",
+  };
+}

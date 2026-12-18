@@ -37,7 +37,7 @@ export function firstISODate(...values) {
 }
 
 // Some list fields are stored as a JSON array string in the database.
-function parseJsonStringArray(value) {
+export function parseJsonStringArray(value) {
   const raw = typeof value === "string" ? value.trim() : "";
   if (!raw.startsWith("[") || !raw.endsWith("]")) return null;
   try {
@@ -46,6 +46,20 @@ function parseJsonStringArray(value) {
   } catch {
     return null;
   }
+}
+
+/**
+ * Resolve the first populated field from `source` across `keys` into a
+ * multi-line string (suitable for textarea defaults).
+ */
+export function extractMultilineFromSources(source, keys) {
+  if (!source || typeof source !== "object") return "";
+  for (const key of keys) {
+    const value = source[key];
+    if (Array.isArray(value) && value.length) return value.join("\n");
+    if (typeof value === "string" && value.trim()) return value;
+  }
+  return "";
 }
 
 export function toCleanStringList(value) {

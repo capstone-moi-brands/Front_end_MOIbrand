@@ -1,0 +1,86 @@
+import { addDaysISO, formatIndoDate, getTodayISO } from './dates';
+
+export const DEFAULT_APPLICATIONS = [
+  {
+    id: 'app-demo-1',
+    applicantName: 'Nadia Putri',
+    applicantEmail: 'nadia.putri@gmail.com',
+    applicantPhone: '+62 813-2244-5566',
+    jobId: 'salad-moi-crew',
+    jobTitle: 'Outlet Crew — Produksi & QC',
+    brandName: 'Salad MOI',
+    aiScreeningChoice: 'agree',
+    resumeFileName: 'CV_Nadia_Putri.pdf',
+    cvUrl: '/uploads/cv/CV_Nadia_Putri.pdf',
+    expectedSalary: 'Rp 3.5 Jt',
+    qualification: 'SMA/SMK atau sederajat',
+    screeningResult: {
+      score: 87,
+      status: 'SCREENED',
+      summary:
+        'Kecocokan tinggi (87/100): pendidikan, pengalaman produksi & QC pangan, serta kesediaan kerja shift memenuhi kualifikasi utama lowongan Outlet Crew — Produksi & QC di Salad MOI.',
+      strengths: [
+        'Pengalaman 2 tahun di produksi & quality control makanan/minuman segar.',
+        'Disiplin menerapkan SOP kebersihan, HACCP, dan food safety.',
+        'Bersedia bekerja shift bergilir serta ditempatkan di area Semarang.',
+        'Teliti dalam pencatatan batch produksi dan komunikatif dalam tim.',
+      ],
+      weaknesses: [
+        'Belum memiliki pengalaman menangani mesin produksi skala besar.',
+        'Sertifikasi food safety (HACCP) belum dilampirkan pada berkas CV.',
+        'Keterampilan laporan produksi (spreadsheet) masih terbatas pada dasar.',
+      ],
+      recommendation:
+        'Rekomendasi: lanjutkan ke tahap wawancara pertama dengan fokus pada pengalaman produksi & QC, kesediaan shift, dan pemahaman food safety.',
+      interviewQuestions: [
+        'Ceritakan pengalaman Anda melakukan quality control pada bahan atau produk pangan segar.',
+        'Bagaimana cara Anda menjaga standar kebersihan dan food safety saat shift sibuk?',
+        'Apa yang Anda lakukan jika menemukan produk yang tidak sesuai standar saat produksi berlangsung?',
+        'Apakah Anda siap bekerja shift bergilir, termasuk pada akhir pekan?',
+      ],
+    },
+    status: 'Screening',
+    hrdNote: 'Berkas CV sudah masuk tahap screening awal tim HRD.',
+    submittedAt: formatIndoDate(addDaysISO(-1)),
+  },
+  {
+    id: 'app-demo-2',
+    applicantName: 'Rizky Pratama',
+    applicantEmail: 'rizky.pratama@gmail.com',
+    applicantPhone: '+62 812-9988-7766',
+    jobId: 'store-leader',
+    jobTitle: 'Store Leader / Team Leader Outlet',
+    brandName: 'MOI Brands',
+    aiScreeningChoice: 'opt_out',
+    resumeFileName: 'CV_Rizky_Pratama.pdf',
+    expectedSalary: 'Rp 4.5 Jt',
+    qualification: 'Sarjana (S1)',
+    status: 'Wawancara',
+    hrdNote: 'Dijadwalkan wawancara bersama Store Manager.',
+    submittedAt: formatIndoDate(addDaysISO(-2)),
+  },
+  {
+    id: 'app-demo-3',
+    applicantName: 'Aulia Rahman',
+    applicantEmail: 'aulia.rahman@gmail.com',
+    applicantPhone: '+62 857-1122-3344',
+    jobId: 'hola-jus-crew',
+    jobTitle: 'Outlet Crew — Juice Barista',
+    brandName: 'Hola Jus',
+    aiScreeningChoice: 'agree',
+    resumeFileName: 'Resume_Aulia_2026.pdf',
+    cvUrl: '/uploads/cv/Resume_Aulia_2026.pdf',
+    expectedSalary: 'Rp 3 Jt',
+    qualification: 'Diploma 3',
+    screeningResult: {
+      score: 78,
+      status: 'SCREENED',
+      insight:
+        'Potensi baik di layanan pelanggan dan pembuatan jus; disarankan penguatan pengalaman barista serta kecepatan kerja saat jam sibuk.',
+    },
+    status: 'Masuk',
+    hrdNote: '',
+    submittedAt: formatIndoDate(getTodayISO()),
+  },
+];
+

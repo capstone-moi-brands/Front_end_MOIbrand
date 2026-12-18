@@ -25,9 +25,9 @@ export function statusLabelToApiEnum(label) {
     : key;
 }
 
-export function toApplicationStatusLabel(value) {
+export function toApplicationStatusLabel(value, fallback = "") {
   const raw = String(value ?? "").trim();
-  if (!raw) return "";
+  if (!raw) return fallback;
   if (APPLICATION_STATUS_TO_API_ENUM[raw]) return raw;
   return API_ENUM_TO_APPLICATION_STATUS[raw.toUpperCase()] || raw;
 }

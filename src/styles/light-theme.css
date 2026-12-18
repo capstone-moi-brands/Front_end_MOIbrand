@@ -1,0 +1,282 @@
+/* =====================================================================
+   MOI FRESH LIGHT MODE PALETTE (Cream #E9D9CA · Blue #4D6080 · Orange #F4721E)
+   ===================================================================== */
+html[data-theme='light'] ::-webkit-scrollbar-track {
+  background: #E9D9CA;
+}
+html[data-theme='light'] ::-webkit-scrollbar-thumb {
+  background: rgba(77, 96, 128, 0.45);
+}
+html[data-theme='light'] ::-webkit-scrollbar-thumb:hover {
+  background: #4D6080;
+}
+
+html[data-theme='light'] .watermark-text {
+  color: rgba(244, 114, 30, 0.16);
+}
+
+html[data-theme='light'] .nav-underline {
+  background-color: #F4721E;
+}
+
+html[data-theme='light'] .btn-orange {
+  background: linear-gradient(135deg, #FF8333 0%, #F4721E 58%, #DD5C0D 100%);
+  border-color: rgba(255, 224, 194, 0.72);
+  box-shadow:
+    0 10px 26px rgba(244, 114, 30, 0.34),
+    inset 0 1.5px 1px rgba(255, 255, 255, 0.52),
+    inset 0 -2px 6px rgba(148, 48, 4, 0.25);
+}
+
+html[data-theme='light'] .btn-orange:hover {
+  border-color: rgba(255, 236, 214, 0.9);
+  box-shadow:
+    0 14px 32px rgba(244, 114, 30, 0.46),
+    inset 0 1.5px 1.5px rgba(255, 255, 255, 0.65),
+    inset 0 -2px 6px rgba(148, 48, 4, 0.28);
+}
+
+html[data-theme='light'] .btn-glass {
+  color: #2B3B54;
+  background: linear-gradient(135deg, rgba(253, 249, 244, 0.9) 0%, rgba(233, 217, 202, 0.74) 100%);
+  border-color: rgba(77, 96, 128, 0.28);
+  box-shadow:
+    0 6px 18px rgba(77, 96, 128, 0.12),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme='light'] .btn-glass:hover {
+  border-color: rgba(77, 96, 128, 0.48);
+  background: linear-gradient(135deg, rgba(255, 252, 249, 0.98) 0%, rgba(244, 232, 220, 0.92) 100%);
+  box-shadow:
+    0 10px 24px rgba(77, 96, 128, 0.18),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1);
+}
+
+html[data-theme='light'] .product-thumb {
+  background: linear-gradient(145deg, rgba(253, 249, 244, 0.88) 0%, rgba(233, 217, 202, 0.72) 100%);
+  border-color: rgba(77, 96, 128, 0.22);
+  box-shadow:
+    0 8px 22px rgba(77, 96, 128, 0.11),
+    inset 0 1px 1px rgba(255, 255, 255, 0.95);
+}
+
+html[data-theme='light'] .product-thumb:hover {
+  border-color: rgba(244, 114, 30, 0.72);
+  background: linear-gradient(145deg, rgba(255, 252, 249, 0.98) 0%, rgba(252, 236, 222, 0.86) 100%);
+}
+
+html[data-theme='light'] .product-thumb.active {
+  border-color: #F4721E;
+  background: linear-gradient(145deg, rgba(255, 252, 249, 0.98) 0%, rgba(253, 226, 204, 0.78) 100%);
+  box-shadow:
+    0 10px 26px rgba(244, 114, 30, 0.28),
+    inset 0 1.5px 1px rgba(255, 255, 255, 1),
+    inset 0 0 12px rgba(244, 114, 30, 0.16);
+}
+
+/* Dark canvases & gradients -> Cream #E9D9CA Canvas */
+html[data-theme='light'] :is(
+  .bg-\[\#0a0d07\],
+  .bg-\[\#080b06\],
+  .bg-\[\#0b0e08\],
+  .bg-\[\#0a0c07\],
+  .bg-\[\#0e120a\]
+) {
+  background-color: #E9D9CA;
+}
+
+html[data-theme='light'] :is(
+  [class*='from-[#07'],
+  [class*='from-[#08'],
+  [class*='from-[#0a']
+) {
+  background-image: linear-gradient(180deg, #F4EAE0 0%, #E9D9CA 54%, #E3D1C1 100%);
+}
+
+html[data-theme='light'] :is(.bg-\[\#0b0e08\]\/85, .bg-\[\#0b0e08\]\/90, .bg-\[\#0b0e08\]\/65) {
+  background-color: rgba(244, 234, 224, 0.9);
+}
+
+html[data-theme='light'] :is(.bg-\[\#0e120a\]\/95, .bg-\[\#131a10\]\/90) {
+  background-color: rgba(253, 249, 244, 0.97);
+}
+
+html[data-theme='light'] :is(.bg-\[\#11150d\], .bg-\[\#14170f\], .bg-\[\#151810\]) {
+  background-color: #FDF9F4;
+}
+
+/* Frosted Cream-White cards & Slate-Blue-tinted wells */
+html[data-theme='light'] :is(.bg-white\/\[0\.03\], .bg-white\/\[0\.035\], .bg-white\/\[0\.04\], .bg-white\/\[0\.05\]) {
+  background-color: rgba(253, 249, 244, 0.86);
+}
+
+html[data-theme='light'] :is(
+  .bg-white\/\[0\.06\],
+  .bg-white\/\[0\.07\],
+  .bg-white\/\[0\.08\],
+  .bg-white\/\[0\.1\],
+  .bg-white\/\[0\.14\],
+  .bg-white\/10,
+  .bg-white\/12,
+  .bg-white\/20
+) {
+  background-color: rgba(77, 96, 128, 0.09);
+}
+
+html[data-theme='light'] :is(
+  .hover\:bg-white\/\[0\.05\]:hover,
+  .hover\:bg-white\/\[0\.08\]:hover,
+  .hover\:bg-white\/\[0\.1\]:hover,
+  .hover\:bg-white\/\[0\.12\]:hover,
+  .hover\:bg-white\/\[0\.15\]:hover,
+  .hover\:bg-white\/\[0\.16\]:hover,
+  .hover\:bg-white\/\[0\.18\]:hover
+) {
+  background-color: rgba(77, 96, 128, 0.16);
+}
+
+html[data-theme='light'] .bg-black\/30 {
+  background-color: rgba(77, 96, 128, 0.1);
+}
+
+/* Hairline light borders -> Subtle Slate-Blue #4D6080 borders */
+html[data-theme='light'] :is(.border-white\/\[0\.06\], .border-white\/\[0\.08\], .border-white\/10, .border-white\/12) {
+  border-color: rgba(77, 96, 128, 0.16);
+}
+
+html[data-theme='light'] :is(.border-white\/15, .border-white\/16, .border-white\/18, .border-white\/20, .border-white\/25, .border-white\/30) {
+  border-color: rgba(77, 96, 128, 0.24);
+}
+
+html[data-theme='light'] :is(
+  .hover\:border-white\/15:hover,
+  .hover\:border-white\/25:hover,
+  .hover\:border-white\/30:hover,
+  .hover\:border-white\/32:hover
+) {
+  border-color: rgba(77, 96, 128, 0.42);
+}
+
+/* Text ink mapping in Light Mode (Deep Slate #223047 & Palette Blue #4D6080) */
+html[data-theme='light'] :is(.text-white, .text-\[\#f4f1ea\]) {
+  color: #223047;
+}
+html[data-theme='light'] .hover\:text-white:hover {
+  color: #223047;
+}
+
+html[data-theme='light'] :is(.text-white\/95, .text-white\/90) {
+  color: #2B3B54;
+}
+
+html[data-theme='light'] :is(.text-white\/85, .text-white\/80) {
+  color: #3C4D6A;
+}
+
+html[data-theme='light'] :is(.text-white\/75, .text-white\/70) {
+  color: #4D6080;
+}
+
+html[data-theme='light'] :is(.text-white\/65, .text-white\/60) {
+  color: rgba(77, 96, 128, 0.86);
+}
+
+html[data-theme='light'] :is(.text-white\/55, .text-white\/50) {
+  color: rgba(77, 96, 128, 0.76);
+}
+
+html[data-theme='light'] :is(.text-white\/45, .text-white\/40, .text-white\/35, .text-white\/30) {
+  color: rgba(77, 96, 128, 0.65);
+}
+
+html[data-theme='light'] ::placeholder {
+  color: rgba(77, 96, 128, 0.56);
+}
+
+/* Contrast refinement for Orange #F4721E & Blue #4D6080 semantic pills on Cream surfaces */
+html[data-theme='light'] .text-\[\#ef9c44\] {
+  color: #D8580A;
+}
+
+html[data-theme='light'] :is(.text-\[\#a7e883\], .text-\[\#9be276\], .text-\[\#b8f297\]) {
+  color: #2B6D2E;
+}
+
+html[data-theme='light'] :is(.text-\[\#ffb673\], .text-\[\#ffd49e\]) {
+  color: #C95208;
+}
+
+html[data-theme='light'] :is(.text-sky-100, .text-sky-200, .text-sky-300) {
+  color: #0277BD;
+}
+
+html[data-theme='light'] :is(.text-amber-200, .text-amber-200\/80) {
+  color: #C95208;
+}
+
+html[data-theme='light'] :is(.text-rose-100, .text-rose-200, .text-rose-300) {
+  color: #BE123C;
+}
+
+html[data-theme='light'] .text-red-300 {
+  color: #B91C1C;
+}
+
+/* Saturated Orange #F4721E badges/buttons & active pills */
+html[data-theme='light'] :is(.bg-\[\#e87d24\], .bg-\[\#e88a2e\]) {
+  background-color: #F4721E;
+}
+
+/* Preserve white/light controls inside saturated orange, green, navy, Blue #4D6080 panels */
+html[data-theme='light'] :is(
+  .btn-orange,
+  .bg-\[\#e88a2e\],
+  .bg-\[\#e87d24\],
+  .bg-\[\#6fb34c\],
+  .bg-\[\#071f4a\],
+  .bg-\[\#0b2a6f\],
+  [data-keep-white]
+),
+html[data-theme='light'] :is(
+  .btn-orange,
+  .bg-\[\#e88a2e\],
+  .bg-\[\#e87d24\],
+  .bg-\[\#6fb34c\],
+  .bg-\[\#071f4a\],
+  .bg-\[\#0b2a6f\],
+  [data-keep-white]
+):hover,
+html[data-theme='light'] :is(
+  .btn-orange,
+  .bg-\[\#e88a2e\],
+  .bg-\[\#e87d24\],
+  .bg-\[\#6fb34c\],
+  .bg-\[\#071f4a\],
+  .bg-\[\#0b2a6f\],
+  [data-keep-white]
+) :is(.text-white, .text-white\/95, .text-white\/90, .text-white\/85, .text-white\/80, .text-white\/75, .text-white\/70, .hover\:text-white:hover) {
+  color: #ffffff;
+}
+
+html[data-theme='light'] .bg-\[\#071f4a\] .bg-white\/10,
+html[data-theme='light'] .bg-\[\#071f4a\] .bg-white\/15 {
+  background-color: rgba(255, 255, 255, 0.14);
+}
+html[data-theme='light'] .bg-\[\#071f4a\] .border-white\/15,
+html[data-theme='light'] .bg-\[\#071f4a\] .border-white\/25 {
+  border-color: rgba(255, 255, 255, 0.25);
+}
+html[data-theme='light'] .bg-\[\#071f4a\] .text-rose-200 {
+  color: #fecdd3;
+}
+
+/* Active V57 HRD sidebar / tab pill becomes crisp Palette Blue #4D6080 with white label in Light Mode */
+html[data-theme='light'] .hrd-active-pill {
+  background-color: #4D6080;
+  box-shadow: 0 8px 22px rgba(77, 96, 128, 0.34);
+}
+html[data-theme='light'] .hrd-active-label {
+  color: #ffffff;
+}
+

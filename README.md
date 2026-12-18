@@ -35,12 +35,12 @@ Aplikasi dev berjalan default di `http://localhost:5173`.
 
 ## Script Tersedia
 
-| Script | Keterangan |
-| --- | --- |
-| `npm run dev` | Menjalankan Vite dev server (`http://localhost:5173`) |
-| `npm run build` | Build bundle produksi ke folder `dist/` |
-| `npm run lint` | Menjalankan linter `oxlint` |
-| `npm run preview` | Menjalankan preview hasil build produksi |
+| Script            | Keterangan                                            |
+| ----------------- | ----------------------------------------------------- |
+| `npm run dev`     | Menjalankan Vite dev server (`http://localhost:5173`) |
+| `npm run build`   | Build bundle produksi ke folder `dist/`               |
+| `npm run lint`    | Menjalankan linter `oxlint`                           |
+| `npm run preview` | Menjalankan preview hasil build produksi              |
 
 ## Konfigurasi Environment & Proxy
 
@@ -49,7 +49,7 @@ Lihat [`.env.example`](./.env.example):
 - `BACKEND_URL` — Target proxy dev server Vite untuk path `/api/*` dan `/uploads/*` (hanya dipakai di sisi Node saat `npm run dev`, tidak ikut ke bundle browser). Jika dikosongkan, `vite.config.js` memakai URL production default (`https://api-moifresh-careers-production.up.railway.app`). Untuk backend lokal, isi misal `http://localhost:3000`.
 - `VITE_AUTH_TOKEN_KEY` — Key penyimpanan token sesi di browser (opsional, dibaca di `src/services/http.js`).
 
-Di environment production (**Vercel**), `vercel.json` meneruskan `/api/*` dan `/uploads/*` ke backend Railway agar request tetap *same-origin* dan cookie sesi `HttpOnly` berfungsi.
+Di environment production (**Vercel**), `vercel.json` meneruskan `/api/*` dan `/uploads/*` ke backend Railway agar request tetap _same-origin_ dan cookie sesi `HttpOnly` berfungsi.
 
 ## Struktur Direktori Utama
 
@@ -81,6 +81,7 @@ frontend/src/
 ## Validasi Form (React Hook Form + Zod)
 
 Seluruh form submit di frontend menggunakan `react-hook-form` dan `@hookform/resolvers/zod` dengan schema terpusat pada `src/schemas/`:
+
 - `authSchema.js` — Validasi login & registrasi akun
 - `hrdSchema.js` — Validasi pembuatan akun HR, broadcast info, catatan pelamar, serta tambah/edit lowongan
 - `jobApplySchema.js` — Validasi bertahap 4 langkah form lamaran (profil pelamar, persetujuan screening AI, unggah CV PDF, cover letter 200–600 karakter, pertanyaan perusahaan, dan pernyataan akhir)

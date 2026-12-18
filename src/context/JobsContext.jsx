@@ -14,6 +14,7 @@ import {
   normalizeJobList,
 } from '../services/api';
 import { loadApplications, loadVacancies } from '../data/jobs';
+import { isPlainObject, readStorageJson, writeStorageJson } from '../utils/storage';
 import { useAuth } from './AuthContext';
 
 // Menyediakan data lowongan + lamaran milik user yang login untuk seluruh
@@ -24,22 +25,11 @@ const JobsContext = createContext(null);
 const BOOKMARKS_STORAGE_KEY = 'moi_fresh_bookmarks_v1';
 
 function readBookmarkMap() {
-  try {
-    const raw = localStorage.getItem(BOOKMARKS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
-  } catch {
-    return {};
-  }
+  return readStorageJson(BOOKMARKS_STORAGE_KEY, {}, isPlainObject);
 }
 
 function saveBookmarkMap(map) {
-  try {
-    localStorage.setItem(BOOKMARKS_STORAGE_KEY, JSON.stringify(map));
-  } catch {
-    // Abaikan error kuota penyimpanan lokal.
-  }
+  writeStorageJson(BOOKMARKS_STORAGE_KEY, map);
 }
 
 export function JobsProvider({ children }) {

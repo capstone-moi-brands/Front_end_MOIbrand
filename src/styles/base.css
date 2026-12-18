@@ -1,0 +1,79 @@
+@layer base {
+  :root {
+    --font-serif: 'Playfair Display', Georgia, serif;
+    --font-sans: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+    --moi-bg: #0b0e08;
+    --moi-ink: #ffffff;
+  }
+
+  html[data-theme='light'] {
+    --moi-bg: #E9D9CA;
+    --moi-ink: #223047;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: var(--moi-bg);
+    color: var(--moi-ink);
+    overflow-x: hidden;
+    transition: background-color 0.38s ease, color 0.32s ease;
+  }
+}
+
+/* Keep auth (and other glass) inputs transparent & readable when the browser
+   autofills credentials. */
+input:-webkit-autofill,
+input:-webkit-autofill:hover,
+input:-webkit-autofill:focus,
+input:-webkit-autofill:active {
+  -webkit-text-fill-color: #ffffff;
+  -webkit-background-clip: text;
+  background-clip: text;
+  caret-color: #ffffff;
+  transition: background-color 9999s ease-in-out 0s;
+}
+
+html[data-theme='light'] input:-webkit-autofill,
+html[data-theme='light'] input:-webkit-autofill:hover,
+html[data-theme='light'] input:-webkit-autofill:focus,
+html[data-theme='light'] input:-webkit-autofill:active {
+  -webkit-text-fill-color: #223047;
+  caret-color: #223047;
+}
+
+.font-serif-display {
+  font-family: 'Playfair Display', Georgia, serif;
+}
+
+.font-sans-ui {
+  font-family: 'Plus Jakarta Sans', 'Segoe UI', system-ui, sans-serif;
+}
+
+/* Watermark typography matching reference mockups */
+.watermark-text {
+  font-family: 'Playfair Display', Georgia, serif;
+  font-weight: 500;
+  font-size: clamp(3.8rem, 11.8vw, 11.5rem);
+  line-height: 0.95;
+  letter-spacing: -0.015em;
+  color: rgba(255, 255, 255, 0.13);
+  white-space: nowrap;
+  user-select: none;
+  pointer-events: none;
+}
+
+/* Custom scrollbar */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #0b0e08;
+}
+::-webkit-scrollbar-thumb {
+  background: #3d2c1b;
+  border-radius: 999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #6e4926;
+}
+

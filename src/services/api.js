@@ -8,3 +8,8 @@ export * from "./screeningService";
 export * from "./normalizers/job";
 export * from "./normalizers/screening";
 export * from "./normalizers/application";
+export {
+  extractMultilineFromSources,
+  parseJsonStringArray,
+  toCleanStringList,
+} from "./normalizers/shared";

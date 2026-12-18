@@ -1,32 +1,24 @@
-import { useState, useMemo, useCallback, useRef, useEffect } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FiAlertCircle, FiCheckCircle } from 'react-icons/fi';
 import {
-  clearJobMeta,
-  getDefaultVacancies,
-  isDeadlineExpired,
-  isScheduledBeforeOpen,
   isVacancyPublished,
-  jobMetaFromVacancy,
   loadApplications,
   loadVacancies,
-  pushHrdNotification,
   saveApplications,
-  saveJobMeta,
   saveVacancies,
   subscribeRecruitmentSync,
-  syncVacancyFields,
 } from '../data/jobs';
 import {
   applicationsApi,
-  extractRescreenScreeningResult,
   jobsApi,
   normalizeApplicationList,
-  normalizeJob,
   normalizeJobList,
-  rescreenApplication,
 } from '../services/api';
-import { getDefaultHrdNoteForStatus } from '../services/statusMap';
+import { useTheme } from '../context/ThemeContext';
+import { useTimedState } from '../hooks/useTimedState';
+import { useHrdVacancies } from '../hooks/hrd/useHrdVacancies';
+import { useHrdApplications } from '../hooks/hrd/useHrdApplications';
 import HRDSidebar from './hrd/HRDSidebar';
 import HRDOverviewTab from './hrd/HRDOverviewTab';
 import HRDVacanciesTab from './hrd/HRDVacanciesTab';
@@ -34,30 +26,6 @@ import HRDVacancyModal from './hrd/HRDVacancyModal';
 import HRDApplicantsTab from './hrd/HRDApplicantsTab';
 import HRDSettingsTab from './hrd/HRDSettingsTab';
 import { TAB_STAGE_TRANSITION, V57_EASE } from './hrd/hrdTheme';
-import { useTheme } from '../context/ThemeContext';
-
-// Payload lengkap untuk POST/PUT /api/jobs — memuat seluruh field lowongan
-// termasuk kolom database (department, quota, filledQuota, openDate, closeDate,
-// priority, jobType, location, isOpen) agar data tersimpan utuh di backend dan
-// tidak kembali kosong saat dimuat ulang lewat GET /api/jobs.
-function buildJobPayload(job) {
-  return {
-    title: job.roleTitle,
-    brand: job.name,
-    department: job.department,
-    quota: job.totalSlot,
-    filledQuota: job.filledSlot,
-    openDate: job.openDateISO,
-    closeDate: job.deadlineISO,
-    priority: job.priority,
-    jobType: job.workType,
-    location: job.address,
-    isOpen: job.isOpen,
-    description: job.jobDescription,
-    requirements: job.specifications,
-    status: job.isOpen ? 'open' : 'closed',
-  };
-}
 
 function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }) {
   const { isLight } = useTheme();
@@ -68,73 +36,28 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [vacancyFilter, setVacancyFilter] = useState('all'); // 'all' | 'open' | 'closing' | 'urgent' | 'closed' | 'full'
-  const [statusFilter, setStatusFilter] = useState('all'); // 'all' | 'Masuk' | 'Screening' | 'Wawancara' | 'Diterima' | 'Ditolak'
-  const [applicantScope, setApplicantScope] = useState({
-    mode: 'divisions', // 'divisions' | 'job' | 'division' | 'all'
-    division: null,
-    jobId: null,
-  });
-  const [selectedApplicantId, setSelectedApplicantId] = useState(
-    () => loadApplications()[0]?.id || null
-  );
+  const [vacancyFilter, setVacancyFilter] = useState('all');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [applicantScope, setApplicantScope] = useState({ mode: 'divisions', division: null, jobId: null });
+  const [selectedApplicantId, setSelectedApplicantId] = useState(() => loadApplications()[0]?.id || null);
   const [modalState, setModalState] = useState({ open: false, job: null });
-  const [savedNotice, setSavedNotice] = useState('');
-  const [deleteError, setDeleteError] = useState('');
-  // Error aksi (gagal simpan status / pesan HRD ke backend) ditampilkan sebagai
-  // toast terpisah agar tidak menutupi indikator error muat data.
-  const [actionError, setActionError] = useState('');
-  // Id lamaran yang sedang menyimpan perubahan status / pesan HRD ke backend
-  // (dipakai untuk menonaktifkan tombol & menampilkan spinner).
-  const [statusSavingId, setStatusSavingId] = useState(null);
-  const [noteSavingId, setNoteSavingId] = useState(null);
-  const [emailSendingId, setEmailSendingId] = useState(null);
-  const noticeTimerRef = useRef(null);
-  const deleteErrorTimerRef = useRef(null);
-  const actionErrorTimerRef = useRef(null);
+
+  const [savedNotice, showSavedNotice] = useTimedState('', 2800);
+  const [deleteError, showDeleteError, clearDeleteError] = useTimedState('', 6000);
+  const [actionError, showActionError] = useTimedState('', 6000);
   const prevAppCountRef = useRef(applications.length);
 
-  useEffect(() => {
-    return () => {
-      if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-      if (deleteErrorTimerRef.current) clearTimeout(deleteErrorTimerRef.current);
-      if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
-    };
-  }, []);
-
-  const showSavedNotice = (msg) => {
-    setSavedNotice(msg);
-    if (noticeTimerRef.current) clearTimeout(noticeTimerRef.current);
-    noticeTimerRef.current = setTimeout(() => setSavedNotice(''), 2800);
-  };
-
-  // Pesan error khusus aksi hapus lowongan (auto-dismiss agar tidak menutupi UI).
-  const showDeleteError = (msg) => {
-    setDeleteError(msg);
-    if (deleteErrorTimerRef.current) clearTimeout(deleteErrorTimerRef.current);
-    deleteErrorTimerRef.current = setTimeout(() => setDeleteError(''), 6000);
-  };
-
-  // Pesan error aksi status/pesan HRD yang gagal tersimpan di backend.
-  const showActionError = (msg) => {
-    setActionError(msg);
-    if (actionErrorTimerRef.current) clearTimeout(actionErrorTimerRef.current);
-    actionErrorTimerRef.current = setTimeout(() => setActionError(''), 6000);
-  };
-
-  // Real-time listener: sync applications & vacancies when changed in another tab
   useEffect(() => {
     const syncFromStorage = () => {
       const nextVacancies = loadVacancies();
       const nextApps = loadApplications();
       setVacancies(nextVacancies);
       setApplications(nextApps);
-
       if (nextApps.length > prevAppCountRef.current) {
         const newest = nextApps[0];
         if (newest) {
           showSavedNotice(
-            `Lamaran baru masuk: ${newest?.applicantName || 'Pelamar'} (${newest?.jobTitle || 'Posisi tidak diketahui'})`
+            `Lamaran baru masuk: ${newest?.applicantName || 'Pelamar'} (${newest?.jobTitle || 'Posisi tidak diketahui'})`,
           );
         }
       }
@@ -147,17 +70,13 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
       unsubscribe();
       clearInterval(interval);
     };
-  }, []);
+  }, [showSavedNotice]);
 
-  // Sumber data utama HRD: REST API (lowongan + seluruh lamaran pelamar)
   const loadFromApi = useCallback(async () => {
     setLoading(true);
     setError('');
     try {
-      const [jobsResult, appsResult] = await Promise.all([
-        jobsApi.getAll(),
-        applicationsApi.getAll(),
-      ]);
+      const [jobsResult, appsResult] = await Promise.all([jobsApi.getAll(), applicationsApi.getAll()]);
       const jobs = normalizeJobList(jobsResult);
       const apps = normalizeApplicationList(appsResult);
       setVacancies(jobs);
@@ -182,6 +101,25 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     loadFromApi();
   }, [loadFromApi]);
 
+  const vacancyActions = useHrdVacancies({
+    vacancies,
+    setVacancies,
+    loadFromApi,
+    showSavedNotice,
+    showDeleteError,
+    clearDeleteError,
+    closeModal: () => setModalState({ open: false, job: null }),
+  });
+
+  const applicantActions = useHrdApplications({
+    applications,
+    setApplications,
+    prevAppCountRef,
+    loadFromApi,
+    showSavedNotice,
+    showActionError,
+  });
+
   const handleSelectTab = (nextTab) => {
     if (nextTab === 'applicants') {
       setActiveTab('applicants');
@@ -199,503 +137,35 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     setApplicantScope(nextScope);
     setSearchQuery('');
     setStatusFilter('all');
-
     if (nextScope.mode === 'job' && nextScope.jobId) {
-      const firstMatch = applications.find((a) => a.jobId === nextScope.jobId);
-      setSelectedApplicantId(firstMatch?.id || null);
-      return;
-    }
-    if (nextScope.mode === 'division' && nextScope.division) {
+      setSelectedApplicantId(applications.find((a) => a.jobId === nextScope.jobId)?.id || null);
+    } else if (nextScope.mode === 'division' && nextScope.division) {
       const divJobIds = new Set(
         vacancies
-          .filter(
-            (v) => String(v.department || v.name || 'Lainnya').trim() === nextScope.division
-          )
-          .map((v) => v.id)
+          .filter((v) => String(v.department || v.name || 'Lainnya').trim() === nextScope.division)
+          .map((v) => v.id),
       );
-      const firstMatch = applications.find((a) => divJobIds.has(a.jobId));
-      setSelectedApplicantId(firstMatch?.id || null);
-      return;
-    }
-    if (nextScope.mode === 'all') {
+      setSelectedApplicantId(applications.find((a) => divJobIds.has(a.jobId))?.id || null);
+    } else if (nextScope.mode === 'all') {
       setSelectedApplicantId(applications[0]?.id || null);
     }
   };
 
-  const updateVacancies = (updater, message) => {
-    setVacancies((prev) => {
-      const next = updater(prev).map((v) => syncVacancyFields(v));
-      saveVacancies(next);
-      return next;
-    });
-    if (message) showSavedNotice(message);
-  };
-
-  const handleToggleOpen = (id) => {
-    let customMsg = 'Status lowongan diperbarui & tersinkron real-time ke Portal';
-    const target = vacancies.find((v) => v.id === id);
-
-    updateVacancies((prev) =>
-      prev.map((v) => {
-        if (v.id !== id) return v;
-        const nextOpen = !v.isOpen;
-        if (!nextOpen) {
-          return { ...v, isOpen: false };
-        }
-        const nextTotal = v.remainingSlot === 0 ? v.filledSlot + 1 : v.totalSlot;
-        const expired = isDeadlineExpired(v);
-        const beforeOpen = isScheduledBeforeOpen(v);
-        if (v.remainingSlot === 0 || expired || beforeOpen) {
-          customMsg = expired
-            ? 'Lowongan dibuka kembali & ditayangkan di Portal'
-            : beforeOpen
-              ? 'Jadwal buka dimajukan ke hari ini · Tayang di Portal'
-              : 'Lowongan dibuka kembali & kuota ditambah +1';
-        }
-        return {
-          ...v,
-          isOpen: true,
-          totalSlot: nextTotal,
-          openDateISO: beforeOpen ? '' : v.openDateISO,
-          autoCloseByDeadline: expired ? false : v.autoCloseByDeadline,
-          deadlineISO: v.deadlineISO || '2026-12-31',
-        };
-      })
-    );
-
-    if (target) {
-      const willBeOpen = !target.isOpen;
-      if (willBeOpen) {
-        // Reopen dapat menambah kuota +1 (saat sebelumnya penuh) → simpan ke meta.
-        const nextTotal = target.remainingSlot === 0 ? target.filledSlot + 1 : target.totalSlot;
-        saveJobMeta(target.id, { quota: nextTotal });
-      }
-      pushHrdNotification({
-        type: willBeOpen ? 'open' : 'info',
-        jobId: target.id,
-        title: willBeOpen ? 'Lowongan Dibuka' : 'Lowongan Ditutup',
-        message: willBeOpen
-          ? `${target.roleTitle} (${target.name}) sekarang dibuka di Portal.`
-          : `${target.roleTitle} (${target.name}) telah ditutup oleh HRD.`,
-      });
-    }
-
-    showSavedNotice(customMsg);
-  };
-
-  const handleAdjustTotalSlot = (id, delta) => {
-    updateVacancies(
-      (prev) =>
-        prev.map((v) => {
-          if (v.id !== id) return v;
-          const nextTotal = Math.max(1, v.totalSlot + delta);
-          const nextFilled = Math.min(v.filledSlot, nextTotal);
-          const nextRemaining = Math.max(0, nextTotal - nextFilled);
-          const reopenedBySlot = delta > 0 && v.remainingSlot === 0 && nextRemaining > 0;
-          return {
-            ...v,
-            totalSlot: nextTotal,
-            filledSlot: nextFilled,
-            remainingSlot: nextRemaining,
-            isOpen: nextRemaining === 0 ? false : reopenedBySlot ? true : v.isOpen,
-          };
-        }),
-      'Kuota posisi dibuka diperbarui & tersinkron real-time'
-    );
-  };
-
-  const handleAdjustFilledSlot = (id, delta) => {
-    updateVacancies(
-      (prev) =>
-        prev.map((v) => {
-          if (v.id !== id) return v;
-          const nextFilled = Math.max(0, Math.min(v.totalSlot, v.filledSlot + delta));
-          const nextRemaining = Math.max(0, v.totalSlot - nextFilled);
-          const reopenedByVacate = delta < 0 && v.remainingSlot === 0 && nextRemaining > 0;
-          return {
-            ...v,
-            filledSlot: nextFilled,
-            remainingSlot: nextRemaining,
-            isOpen: nextRemaining === 0 ? false : reopenedByVacate ? true : v.isOpen,
-          };
-        }),
-      'Jumlah posisi terisi diperbarui & tersinkron real-time'
-    );
-  };
-
-  const handlePriorityChange = (id, priority) => {
-    const target = vacancies.find((v) => v.id === id);
-    let notice = 'Prioritas posisi diperbarui & tersinkron ke Portal';
-
-    saveJobMeta(id, { priority });
-
-    updateVacancies((prev) =>
-      prev.map((v) => (v.id === id ? { ...v, priority } : v))
-    );
-
-    if (target) {
-      const published = isVacancyPublished(target);
-      if (priority === 'closing') {
-        if (published) {
-          pushHrdNotification({
-            type: 'closing',
-            jobId: target.id,
-            title: 'Info Lowongan Segera Tutup',
-            message: `${target.roleTitle} (${target.name}) ditandai Segera Tutup · Sisa ${target.remainingSlot} slot (Tutup: ${target.deadline}).`,
-          });
-          notice = `Notifikasi "Segera Tutup" untuk ${target.roleTitle} dikirim real-time`;
-        } else {
-          notice = `Label diubah ke Segera Tutup, tetapi posisi belum tayang di Portal (${target.isOpen ? 'cek tanggal/slot' : 'status masih Ditutup'})`;
-        }
-      } else if (priority === 'urgent' && published) {
-        pushHrdNotification({
-          type: 'urgent',
-          jobId: target.id,
-          title: 'Lowongan Sangat Dibutuhkan',
-          message: `${target.roleTitle} (${target.name}) sangat dibutuhkan · Sisa ${target.remainingSlot} slot.`,
-        });
-      }
-    }
-
-    showSavedNotice(notice);
-  };
-
-  const handleDateRangeChange = (id, field, value) => {
-    let msg = 'Jadwal pendaftaran diperbarui & tersinkron';
-    saveJobMeta(id, field === 'openDateISO' ? { openDate: value } : { closeDate: value });
-    updateVacancies((prev) =>
-      prev.map((v) => {
-        if (v.id !== id) return v;
-        const updated = { ...v, [field]: value };
-        if (field === 'deadlineISO' && updated.autoCloseByDeadline !== false && isDeadlineExpired(updated)) {
-          msg = 'Tanggal tutup sudah lewat · Lowongan ditutup otomatis';
-        }
-        return updated;
-      })
-    );
-    showSavedNotice(msg);
-  };
-
-  const handleToggleAutoClose = (id) => {
-    const target = vacancies.find((v) => v.id === id);
-    if (target) saveJobMeta(id, { autoClose: target.autoCloseByDeadline === false });
-    updateVacancies(
-      (prev) =>
-        prev.map((v) =>
-          v.id === id ? { ...v, autoCloseByDeadline: v.autoCloseByDeadline === false } : v
-        ),
-      'Pengaturan tutup otomatis diperbarui'
-    );
-  };
-
-  const handleSaveVacancyModal = async (nextJob, isEditing) => {
-    if (isEditing) {
-      // Kirim seluruh field lowongan (jadwal, kuota, prioritas, tipe kerja,
-      // lokasi, status, deskripsi & kualifikasi) ke backend lewat
-      // PUT /api/jobs/:id. Bila server menolak, error dilempar ke pemanggil
-      // (modal) untuk ditampilkan sementara modal tetap terbuka.
-      const payload = buildJobPayload(nextJob);
-      await jobsApi.update(nextJob.id, payload);
-
-      // Server sudah mengonfirmasi: simpan kuota/slot & pengaturan lokal agar
-      // tidak ter-reset saat reload API, lalu perbarui state daftar lowongan di
-      // UI agar deskripsi & kualifikasi terbaru langsung tampil tanpa reload.
-      const meta = jobMetaFromVacancy(nextJob);
-      if (meta) saveJobMeta(nextJob.id, meta);
-
-      updateVacancies(
-        (prev) => prev.map((v) => (v.id === nextJob.id ? nextJob : v)),
-        `Detail "${nextJob.roleTitle}" berhasil diperbarui`
-      );
-
-      if (isVacancyPublished(nextJob)) {
-        pushHrdNotification({
-          type: nextJob.priority === 'closing' ? 'closing' : 'open',
-          jobId: nextJob.id,
-          title: 'Pembaruan Info Lowongan',
-          message: `${nextJob.roleTitle} (${nextJob.name}) · Sisa ${nextJob.remainingSlot} dari ${nextJob.totalSlot} slot.`,
-        });
-      }
-
-      setModalState({ open: false, job: null });
-      return;
-    }
-
-    // Tambah lowongan: kirim POST /api/jobs lebih dulu (jobsApi.create otomatis
-    // melampirkan header `Authorization: Bearer <token>`). State lokal TIDAK
-    // diubah sebelum server mengonfirmasi, agar tidak ada item ber-ID timestamp
-    // lokal (mis. "job-...") maupun duplikat saat data terbaru dimuat.
-    const payload = buildJobPayload(nextJob);
-
-    // Bila server menolak, error dilempar ke pemanggil (modal) untuk ditampilkan.
-    const result = await jobsApi.create(payload);
-    const created = normalizeJob(result?.job || result?.data?.job || result?.data || result);
-
-    // Simpan kuota/slot & pengaturan lokal SEBELUM memuat ulang dari API. Metadata
-    // ini dipakai normalizeJob() sebagai fallback bila backend belum mengembalikan
-    // kolom kuota/jadwal (nilai dari database tetap diprioritaskan).
-    const createdMeta = jobMetaFromVacancy(nextJob);
-    if (created?.id && createdMeta) saveJobMeta(created.id, createdMeta);
-
-    // Tarik data terbaru dari server agar daftar memakai ID & field dari backend.
-    await loadFromApi();
-
-    if (isVacancyPublished(nextJob)) {
-      pushHrdNotification({
-        type: nextJob.priority === 'closing' ? 'closing' : 'open',
-        jobId: created?.id || nextJob.id,
-        title: 'Lowongan Baru Dibuka',
-        message: `${nextJob.roleTitle} (${nextJob.name}) · Sisa ${nextJob.remainingSlot} dari ${nextJob.totalSlot} slot.`,
-      });
-    }
-
-    showSavedNotice(`Lowongan baru "${nextJob.roleTitle}" dipublikasikan`);
-    setModalState({ open: false, job: null });
-  };
-
-  const handleDeleteVacancy = async (id) => {
-    const target = vacancies.find((v) => v.id === id);
-    const label = target?.roleTitle ? `Posisi "${target.roleTitle}"` : 'Lowongan';
-
-    // Hapus di backend lebih dulu. Bila server menolak (mis. lowongan masih
-    // memiliki pelamar), pembatalan terjadi di UI: baris tidak ikut dihapus.
-    try {
-      await jobsApi.delete(id);
-    } catch (deleteErr) {
-      showDeleteError(
-        `Gagal menghapus ${label}: ${deleteErr?.message || 'terjadi kesalahan pada server.'}`
-      );
-      return false;
-    }
-
-    setDeleteError('');
-    updateVacancies((prev) => prev.filter((v) => v.id !== id), `${label} dihapus`);
-    return true;
-  };
-
-  const handleResetVacancies = () => {
-    const defaults = getDefaultVacancies();
-    clearJobMeta();
-    setVacancies(defaults);
-    saveVacancies(defaults);
-    showSavedNotice('12 posisi dikembalikan ke pengaturan awal & tersinkron');
-  };
-
-  const handleStatusChange = async (appId, nextStatus) => {
-    const targetApp = applications.find((a) => a.id === appId);
-    if (!targetApp) return;
-    const prevStatus = targetApp.status;
-    // Tidak ada perubahan nyata → tidak perlu memanggil backend.
-    if (prevStatus === nextStatus) return;
-
-    // Simpan perubahan tahap seleksi + pesan otomatis sesuai status ke DATABASE
-    // lebih dulu (bukan hanya state lokal / localStorage).
-    const autoHrMessage = getDefaultHrdNoteForStatus(nextStatus);
-    setStatusSavingId(appId);
-    let updatedPayload = null;
-    try {
-      updatedPayload = await applicationsApi.updateStatus(
-        appId,
-        nextStatus,
-        autoHrMessage
-      );
-    } catch (err) {
-      showActionError(
-        `Gagal menyimpan status "${nextStatus}" ke server: ${
-          err?.message || 'terjadi kesalahan pada server.'
-        }`
-      );
-      setStatusSavingId(null);
-      return;
-    }
-    setStatusSavingId(null);
-
-    const syncedHrNote =
-      updatedPayload?.application?.hrMessage ||
-      updatedPayload?.application?.hrNote ||
-      autoHrMessage ||
-      targetApp.hrdNote ||
-      '';
-
-    const nowLabel = new Date().toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    // Server sudah menyimpan: perbarui state lokal agar status & pesan HRD langsung konsisten.
-    setApplications((prev) => {
-      const next = prev.map((a) =>
-        a.id === appId
-          ? { ...a, status: nextStatus, hrdNote: syncedHrNote, hrdUpdatedAt: nowLabel }
-          : a
-      );
-      prevAppCountRef.current = next.length;
-      saveApplications(next);
-      return next;
-    });
-
-    pushHrdNotification({
-      type: 'status',
-      targetEmail: targetApp.applicantEmail,
-      jobId: targetApp.jobId,
-      title: `Status Lamaran: ${nextStatus}`,
-      message: `Lamaran ${targetApp.applicantName} untuk ${targetApp.jobTitle} kini berstatus "${nextStatus}".`,
-    });
-
-    // Perubahan masuk/keluar "Diterima" memengaruhi kuota terisi lowongan terkait.
-    // Tarik ulang lowongan & lamaran dari backend agar `filledQuota` tersinkron
-    // dari database (bukan hasil hitung lokal).
-    if (
-      (nextStatus === 'Diterima' && prevStatus !== 'Diterima') ||
-      (prevStatus === 'Diterima' && nextStatus !== 'Diterima')
-    ) {
-      await loadFromApi();
-      showSavedNotice(
-        `Status "${targetApp.applicantName}" → "${nextStatus}" · Kuota terisi tersinkron dari server`
-      );
-      return;
-    }
-
-    showSavedNotice(`Status "${targetApp.applicantName}" diubah ke "${nextStatus}"`);
-  };
-
-  const handleSendApplicantNote = async (appId, noteText) => {
-    const targetApp = applications.find((a) => a.id === appId);
-    if (!targetApp) return;
-    const text = String(noteText ?? '').trim();
-    if (!text) return;
-
-    // Simpan pesan HRD ke DATABASE lebih dulu agar Portal Pelamar bisa
-    // menampilkannya dari respons API terbaru (bukan hanya localStorage).
-    setNoteSavingId(appId);
-    try {
-      await applicationsApi.updateHrdNote(appId, text);
-    } catch (err) {
-      showActionError(
-        `Gagal mengirim info ke pelamar: ${err?.message || 'terjadi kesalahan pada server.'}`
-      );
-      setNoteSavingId(null);
-      return;
-    }
-    setNoteSavingId(null);
-
-    const nowLabel = new Date().toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    setApplications((prev) => {
-      const next = prev.map((a) =>
-        a.id === appId ? { ...a, hrdNote: text, hrdUpdatedAt: nowLabel } : a
-      );
-      prevAppCountRef.current = next.length;
-      saveApplications(next);
-      return next;
-    });
-
-    pushHrdNotification({
-      type: 'status',
-      targetEmail: targetApp.applicantEmail,
-      jobId: targetApp.jobId,
-      title: `Pesan HRD · ${targetApp.jobTitle}`,
-      message: text,
-    });
-
-    showSavedNotice(`Info terkirim ke ${targetApp.applicantName}`);
-  };
-
-  // Mengirim email pemberitahuan ke pelamar melalui backend (Resend) sesuai
-  // status keputusan HRD yang sedang aktif (Wawancara / Diterima / Ditolak).
-  const handleSendApplicantEmail = async (appId) => {
-    const targetApp = applications.find((a) => a.id === appId);
-    if (!targetApp) return null;
-
-    setEmailSendingId(appId);
-    try {
-      const result = await applicationsApi.sendEmail(appId);
-      showSavedNotice(
-        result?.message ||
-          `Email status "${targetApp.status}" terkirim ke ${targetApp.applicantEmail || targetApp.applicantName}`
-      );
-      return result;
-    } catch (err) {
-      const errMsg =
-        err?.message || 'Gagal mengirim email ke pelamar melalui Resend.';
-      showActionError(errMsg);
-      throw err;
-    } finally {
-      setEmailSendingId((prev) => (prev === appId ? null : prev));
-    }
-  };
-
-  // Hitung ulang (re-screen) hasil screening AI untuk satu pelamar lewat
-  // POST /api/screening/:id/rescreen, lalu perbarui skor & detail hasil di state
-  // agar langsung tampil tanpa reload. Error dilempar ke pemanggil (tombol) untuk
-  // ditampilkan, sementara data hasil lama tetap utuh.
-  const handleRescreenApplicant = async (appId) => {
-    const targetApp = applications.find((a) => a.id === appId);
-    const result = await rescreenApplication(appId);
-    const screeningResult = extractRescreenScreeningResult(result);
-
-    if (!screeningResult) {
-      throw new Error(
-        result?.message || 'Server tidak mengembalikan hasil screening AI yang valid.'
-      );
-    }
-
-    const nowLabel = new Date().toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    });
-
-    setApplications((prev) => {
-      const next = prev.map((a) =>
-        a.id === appId
-          ? { ...a, screeningResult, aiScreeningChoice: 'agree', hrdUpdatedAt: nowLabel }
-          : a
-      );
-      prevAppCountRef.current = next.length;
-      saveApplications(next);
-      return next;
-    });
-
-    showSavedNotice(
-      `Skor AI ${targetApp?.applicantName || 'pelamar'} berhasil dihitung ulang`
-    );
-    return screeningResult;
-  };
-
-  const handleSendBroadcast = (message) => {
-    pushHrdNotification({
-      type: 'broadcast',
-      title: 'Pengumuman HRD MOI Fresh',
-      message,
-    });
-    showSavedNotice('Pengumuman dikirim real-time ke Portal Pelamar');
-  };
-
   const stats = useMemo(() => {
     const publishedVacancies = vacancies.filter((v) => isVacancyPublished(v));
-    const openCount = publishedVacancies.length;
-    const totalSlots = publishedVacancies.reduce((sum, v) => sum + v.remainingSlot, 0);
     const allTotalSlots = vacancies.reduce((sum, v) => sum + v.totalSlot, 0);
     const allFilledSlots = vacancies.reduce((sum, v) => sum + v.filledSlot, 0);
-    const fillRate =
-      allTotalSlots > 0 ? Math.round((allFilledSlots / allTotalSlots) * 100) : 0;
-    const urgentCount = publishedVacancies.filter((v) => v.priority === 'urgent').length;
-    const closingCount = publishedVacancies.filter((v) => v.priority === 'closing').length;
-    const newApplicantCount = applications.filter((a) => a.status === 'Masuk').length;
     return {
       totalPositions: vacancies.length,
-      openCount,
-      totalSlots,
+      openCount: publishedVacancies.length,
+      totalSlots: publishedVacancies.reduce((sum, v) => sum + v.remainingSlot, 0),
       allTotalSlots,
       allFilledSlots,
-      fillRate,
-      urgentCount,
-      closingCount,
+      fillRate: allTotalSlots > 0 ? Math.round((allFilledSlots / allTotalSlots) * 100) : 0,
+      urgentCount: publishedVacancies.filter((v) => v.priority === 'urgent').length,
+      closingCount: publishedVacancies.filter((v) => v.priority === 'closing').length,
       applicantCount: applications.length,
-      newApplicantCount,
+      newApplicantCount: applications.filter((a) => a.status === 'Masuk').length,
     };
   }, [vacancies, applications]);
 
@@ -724,10 +194,8 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     if (applicantScope.mode === 'division' && applicantScope.division) {
       const divJobIds = new Set(
         vacancies
-          .filter(
-            (v) => String(v.department || v.name || 'Lainnya').trim() === applicantScope.division
-          )
-          .map((v) => v.id)
+          .filter((v) => String(v.department || v.name || 'Lainnya').trim() === applicantScope.division)
+          .map((v) => v.id),
       );
       return applications.filter((a) => divJobIds.has(a.jobId));
     }
@@ -749,7 +217,6 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
 
   return (
     <div className="relative min-h-screen w-full bg-[#080b06] text-white overflow-x-hidden">
-      {/* MOI Fresh Ambient Glass Backdrop */}
       <div
         className="fixed inset-0 pointer-events-none transition-all duration-500"
         style={{
@@ -759,19 +226,14 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         }}
       />
       <div
-        className={`fixed top-[18%] left-[24%] w-[420px] h-[260px] rounded-full blur-[140px] pointer-events-none ${
-          isLight ? 'opacity-28' : 'opacity-45'
-        }`}
+        className={`fixed top-[18%] left-[24%] w-[420px] h-[260px] rounded-full blur-[140px] pointer-events-none ${isLight ? 'opacity-28' : 'opacity-45'}`}
         style={{ background: isLight ? 'rgba(244, 114, 30, 0.24)' : 'rgba(232, 138, 46, 0.24)' }}
       />
       <div
-        className={`fixed bottom-[12%] right-[14%] w-[460px] h-[280px] rounded-full blur-[150px] pointer-events-none ${
-          isLight ? 'opacity-26' : 'opacity-45'
-        }`}
+        className={`fixed bottom-[12%] right-[14%] w-[460px] h-[280px] rounded-full blur-[150px] pointer-events-none ${isLight ? 'opacity-26' : 'opacity-45'}`}
         style={{ background: isLight ? 'rgba(77, 96, 128, 0.26)' : 'rgba(111, 179, 76, 0.22)' }}
       />
 
-      {/* Indikator loading / error minimal */}
       {loading && (
         <div className="fixed top-4 sm:top-6 right-4 sm:right-8 z-50 inline-flex items-center gap-2 px-3.5 py-2 rounded-full bg-[#131a10]/90 border border-white/20 text-xs text-white/85 backdrop-blur-xl shadow-xl">
           <span className="w-3.5 h-3.5 rounded-full border-2 border-white/25 border-t-[#ef9c44] animate-spin" />
@@ -784,7 +246,6 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         </div>
       )}
 
-      {/* V57 Floating Glassy Sidebar */}
       <HRDSidebar
         user={user}
         activeTab={activeTab}
@@ -799,7 +260,6 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         onSignOut={onSignOut}
       />
 
-      {/* Saved Toast Notification */}
       <AnimatePresence>
         {savedNotice && (
           <motion.div
@@ -815,7 +275,6 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         )}
       </AnimatePresence>
 
-      {/* Action Error Toast (gagal menyimpan status / pesan HRD ke backend) */}
       <AnimatePresence>
         {actionError && (
           <motion.div
@@ -831,7 +290,6 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         )}
       </AnimatePresence>
 
-      {/* Main Content Stage with V57 Spatial Blur-Scale-Stagger Tab Transition */}
       <main
         className={`relative z-10 max-w-[1440px] mx-auto pl-4 pr-4 sm:pl-6 sm:pr-6 lg:pr-8 pt-6 sm:pt-8 pb-24 md:pb-10 transition-[padding] duration-300 ${
           sidebarExpanded ? 'md:pl-[264px] lg:pl-[276px]' : 'md:pl-[96px] lg:pl-[108px]'
@@ -860,16 +318,12 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                   setStatusFilter('all');
                   setApplicantScope(
                     matched
-                      ? {
-                          mode: 'job',
-                          division: String(matched.department || matched.name || 'Lainnya').trim(),
-                          jobId: matched.id,
-                        }
-                      : { mode: 'all', division: null, jobId: null }
+                      ? { mode: 'job', division: String(matched.department || matched.name || 'Lainnya').trim(), jobId: matched.id }
+                      : { mode: 'all', division: null, jobId: null },
                   );
                   setActiveTab('applicants');
                 }}
-                onSendBroadcast={handleSendBroadcast}
+                onSendBroadcast={applicantActions.handleSendBroadcast}
               />
             )}
 
@@ -883,16 +337,16 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 onSearchChange={setSearchQuery}
                 vacancyFilter={vacancyFilter}
                 onFilterChange={setVacancyFilter}
-                onToggleOpen={handleToggleOpen}
-                onAdjustTotalSlot={handleAdjustTotalSlot}
-                onAdjustFilledSlot={handleAdjustFilledSlot}
-                onPriorityChange={handlePriorityChange}
-                onDateRangeChange={handleDateRangeChange}
-                onToggleAutoClose={handleToggleAutoClose}
+                onToggleOpen={vacancyActions.handleToggleOpen}
+                onAdjustTotalSlot={vacancyActions.handleAdjustTotalSlot}
+                onAdjustFilledSlot={vacancyActions.handleAdjustFilledSlot}
+                onPriorityChange={vacancyActions.handlePriorityChange}
+                onDateRangeChange={vacancyActions.handleDateRangeChange}
+                onToggleAutoClose={vacancyActions.handleToggleAutoClose}
                 onOpenCreateModal={() => setModalState({ open: true, job: null })}
                 onOpenEditModal={(job) => setModalState({ open: true, job })}
-                onDeleteVacancy={handleDeleteVacancy}
-                onResetVacancies={handleResetVacancies}
+                onDeleteVacancy={vacancyActions.handleDeleteVacancy}
+                onResetVacancies={vacancyActions.handleResetVacancies}
                 deleteError={deleteError}
               />
             )}
@@ -911,13 +365,13 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 onStatusFilterChange={setStatusFilter}
                 selectedApplicantId={selectedApplicantId}
                 onSelectApplicant={setSelectedApplicantId}
-                onStatusChange={handleStatusChange}
-                onSendApplicantNote={handleSendApplicantNote}
-                onSendApplicantEmail={handleSendApplicantEmail}
-                statusSavingId={statusSavingId}
-                noteSavingId={noteSavingId}
-                emailSendingId={emailSendingId}
-                onRescreenApplicant={handleRescreenApplicant}
+                onStatusChange={applicantActions.handleStatusChange}
+                onSendApplicantNote={applicantActions.handleSendApplicantNote}
+                onSendApplicantEmail={applicantActions.handleSendApplicantEmail}
+                statusSavingId={applicantActions.statusSavingId}
+                noteSavingId={applicantActions.noteSavingId}
+                emailSendingId={applicantActions.emailSendingId}
+                onRescreenApplicant={applicantActions.handleRescreenApplicant}
                 onJumpToVacancy={(roleTitle) => {
                   setActiveTab('vacancies');
                   setVacancyFilter('all');
@@ -939,13 +393,12 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
         </AnimatePresence>
       </main>
 
-      {/* Modal Tambah / Edit Lowongan Kerja */}
       <AnimatePresence>
         {modalState.open && (
           <HRDVacancyModal
             initialJob={modalState.job}
             onClose={() => setModalState({ open: false, job: null })}
-            onSave={handleSaveVacancyModal}
+            onSave={vacancyActions.handleSaveVacancyModal}
           />
         )}
       </AnimatePresence>

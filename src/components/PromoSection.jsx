@@ -1,12 +1,6 @@
 import { motion } from 'framer-motion';
 import { FiTag } from 'react-icons/fi';
-
-const formatIDR = (val) =>
-  new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(val);
+import { formatIDR } from '../utils/formatters';
 
 function PromoSection({ promos, onClaimPromo }) {
   return (

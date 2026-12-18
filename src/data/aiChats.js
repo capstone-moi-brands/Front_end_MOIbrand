@@ -1,3 +1,5 @@
+import { isPlainObject, readStorageJson, writeStorageJson } from "../utils/storage";
+
 export const AI_CHATS_STORAGE_KEY = "moi_fresh_ai_chats_v1";
 
 // Kunci identitas penyimpanan per user (id → email → name → 'guest').
@@ -8,24 +10,11 @@ export function getChatUserKey(user) {
 }
 
 function loadChatStore() {
-  try {
-    const raw = localStorage.getItem(AI_CHATS_STORAGE_KEY);
-    if (!raw) return {};
-    const parsed = JSON.parse(raw);
-    return parsed && typeof parsed === "object" && !Array.isArray(parsed)
-      ? parsed
-      : {};
-  } catch {
-    return {};
-  }
+  return readStorageJson(AI_CHATS_STORAGE_KEY, {}, isPlainObject);
 }
 
 function saveChatStore(store) {
-  try {
-    localStorage.setItem(AI_CHATS_STORAGE_KEY, JSON.stringify(store));
-  } catch {
-    // Ignore storage quota errors
-  }
+  writeStorageJson(AI_CHATS_STORAGE_KEY, store);
 }
 
 // Ambil daftar percakapan milik user, terbaru (updatedAt) di atas.

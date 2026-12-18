@@ -1,3 +1,5 @@
+export { STATUS_DOT_STYLE, STATUS_PILL_STYLE } from '../../utils/statusStyles';
+
 // Seluruh status pipeline (dipakai untuk ringkasan & chart di HRDOverviewTab).
 export const APPLICATION_STATUSES = ['Masuk', 'Screening', 'Wawancara', 'Diterima', 'Ditolak'];
 
@@ -6,22 +8,6 @@ export const APPLICATION_STATUSES = ['Masuk', 'Screening', 'Wawancara', 'Diterim
 // saat lamaran dikirim, sehingga HRD tidak dapat mengklik/memundurkan status
 // pelamar kembali ke tahap awal tersebut.
 export const HRD_DECISION_STATUSES = ['Wawancara', 'Diterima', 'Ditolak'];
-
-export const STATUS_PILL_STYLE = {
-  Masuk: 'bg-sky-500/20 text-sky-200 border-sky-400/35',
-  Screening: 'bg-[#e87d24]/25 text-[#ffb673] border-[#e87d24]/45',
-  Wawancara: 'bg-amber-500/20 text-amber-200 border-amber-400/40',
-  Diterima: 'bg-[#6fb34c]/25 text-[#a7e883] border-[#6fb34c]/45',
-  Ditolak: 'bg-rose-500/20 text-rose-200 border-rose-400/35',
-};
-
-export const STATUS_DOT_STYLE = {
-  Masuk: 'bg-sky-400',
-  Screening: 'bg-[#ef9c44]',
-  Wawancara: 'bg-amber-400',
-  Diterima: 'bg-[#6fb34c]',
-  Ditolak: 'bg-rose-400',
-};
 
 export const GLASS_CARD_STYLE = {
   background:
