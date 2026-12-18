@@ -30,18 +30,20 @@ import {
   getGlassEnterMotion,
 } from './hrdTheme';
 import { normalizeScreeningResult, resolveUploadUrl } from '../../services/api';
+import { getDefaultHrdNoteForStatus } from '../../services/statusMap';
 import { useTheme } from '../../context/ThemeContext';
-
-const QUICK_NOTES = [
-  'Lolos screening awal, silakan tunggu jadwal wawancara.',
-  'Undangan wawancara dikirim via WhatsApp/Email.',
-  'Selamat, Anda diterima bergabung di MOI Fresh!',
-];
 
 // Status awal yang ditetapkan otomatis oleh screening AI saat lamaran dikirim.
 // HRD hanya melihatnya sebagai badge informasi dan tidak dapat memilih atau
 // memundurkan status pelamar kembali ke tahap ini.
 const AI_PRESET_STATUSES = ['Masuk', 'Screening'];
+
+// Deskripsi singkat isi email otomatis per status keputusan HRD.
+const EMAIL_STATUS_HINT = {
+  Wawancara: 'Mengirim undangan tahap Wawancara ke pelamar.',
+  Diterima: 'Mengirim ucapan selamat diterima & informasi langkah selanjutnya.',
+  Ditolak: 'Mengirim pemberitahuan hasil seleksi secara sopan & profesional.',
+};
 
 // Avatar pelamar dari object storage dengan fallback ke inisial nama bila gambar kosong/gagal dimuat.
 function ApplicantAvatar({ src, alt, fallback, className = '' }) {
@@ -121,8 +123,10 @@ function HRDApplicantsTab({
   onSelectApplicant,
   onStatusChange,
   onSendApplicantNote,
+  onSendApplicantEmail,
   statusSavingId,
   noteSavingId,
+  emailSendingId,
   onRescreenApplicant,
   onJumpToVacancy,
   onNavigateVacancies,
@@ -156,15 +160,27 @@ function HRDApplicantsTab({
   // Indikator loading saat status / pesan HRD sedang disimpan ke backend.
   const isStatusSaving = Boolean(activeApplicant && statusSavingId === activeApplicant.id);
   const isNoteSaving = Boolean(activeApplicant && noteSavingId === activeApplicant.id);
+  const isEmailSending = Boolean(activeApplicant && emailSendingId === activeApplicant.id);
+
+  // Feedback pengiriman email Resend (dikelompokkan per id pelamar).
+  const [emailSentByApplicant, setEmailSentByApplicant] = useState({});
+  const [emailError, setEmailError] = useState({ id: null, message: '' });
+
+  const statusDefaultNote = activeApplicant
+    ? getDefaultHrdNoteForStatus(activeApplicant.status)
+    : '';
+  const noteDraftKey = activeApplicant
+    ? `${activeApplicant.id}:${activeApplicant.status}`
+    : '';
 
   const [noteDrafts, setNoteDrafts] = useState({});
   const noteDraft = activeApplicant
-    ? (noteDrafts[activeApplicant.id] ?? activeApplicant.hrdNote ?? '')
+    ? (noteDrafts[noteDraftKey] ?? statusDefaultNote)
     : '';
 
   const setNoteDraft = (val) => {
-    if (!activeApplicant) return;
-    setNoteDrafts((prev) => ({ ...prev, [activeApplicant.id]: val }));
+    if (!noteDraftKey) return;
+    setNoteDrafts((prev) => ({ ...prev, [noteDraftKey]: val }));
   };
 
   // Status proses "Hitung Ulang AI": id pelamar yang sedang diproses & pesan error
@@ -266,13 +282,51 @@ function HRDApplicantsTab({
 
   // Apakah status pelamar saat ini masih tahap awal otomatis dari AI (Masuk/Screening).
   const isAiPresetStatus = AI_PRESET_STATUSES.includes(activeApplicant?.status);
+  const isEmailSupportedStatus = Boolean(
+    activeApplicant && HRD_DECISION_STATUSES.includes(activeApplicant.status)
+  );
+  const canSendEmail = Boolean(
+    activeApplicant &&
+      isEmailSupportedStatus &&
+      activeApplicant.applicantEmail &&
+      !isEmailSending &&
+      !isStatusSaving
+  );
+  const activeEmailSent = activeApplicant ? emailSentByApplicant[activeApplicant.id] : null;
+  const activeEmailError =
+    activeApplicant && emailError.id === activeApplicant.id ? emailError.message : '';
+
+  const handleSendEmail = async () => {
+    if (!activeApplicant || !canSendEmail || !onSendApplicantEmail) return;
+    const id = activeApplicant.id;
+    const statusAtSend = activeApplicant.status;
+    setEmailError({ id: null, message: '' });
+    try {
+      const result = await onSendApplicantEmail(id);
+      const timeLabel = new Date().toLocaleTimeString('id-ID', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+      const sentTo = result?.email?.to || activeApplicant.applicantEmail || '';
+      const isTestingRedirect = Boolean(result?.email?.isTestingRedirect);
+      setEmailSentByApplicant((prev) => ({
+        ...prev,
+        [id]: { status: statusAtSend, time: timeLabel, to: sentTo, isTestingRedirect },
+      }));
+    } catch (err) {
+      setEmailError({
+        id,
+        message: err?.message || 'Gagal mengirim email ke pelamar.',
+      });
+    }
+  };
 
   const handleSubmitNote = (e) => {
     e.preventDefault();
     if (!activeApplicant || !noteDraft.trim()) return;
     const text = noteDraft.trim();
     onSendApplicantNote(activeApplicant.id, text);
-    setNoteDrafts((prev) => ({ ...prev, [activeApplicant.id]: text }));
+    setNoteDrafts((prev) => ({ ...prev, [noteDraftKey]: text }));
   };
 
   // Tampilan awal saat HR menekan "Pelamar Masuk": Divisi & Brand untuk memilih loker terlebih dahulu.
@@ -890,18 +944,11 @@ function HRDApplicantsTab({
                   )}
                 </div>
 
-                <div className="flex flex-wrap gap-1.5">
-                  {QUICK_NOTES.map((preset) => (
-                    <button
-                      key={preset}
-                      type="button"
-                      onClick={() => setNoteDraft(preset)}
-                      className="px-2.5 py-1 rounded-full bg-white/[0.05] hover:bg-white/[0.12] border border-white/10 text-[10px] text-white/70 hover:text-white transition-colors cursor-pointer"
-                    >
-                      {preset}
-                    </button>
-                  ))}
-                </div>
+                <p className="text-[10.5px] text-white/55">
+                  Pesan otomatis menyesuaikan status{' '}
+                  <span className="text-white/85 font-medium">{activeApplicant.status}</span>{' '}
+                  (tersinkron otomatis saat status diubah).
+                </p>
 
                 {activeApplicant.hrdNote && (
                   <p className="text-[10.5px] text-white/60 bg-white/[0.04] border border-white/10 rounded-xl px-3 py-1.5 leading-snug">
@@ -1021,6 +1068,76 @@ function HRDApplicantsTab({
                         </p>
                       </div>
                     </div>
+                  )}
+                </div>
+
+                {/* Kirim Email Status via Resend */}
+                <div className="rounded-2xl bg-white/[0.05] border border-white/12 p-3.5 space-y-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-white/85">
+                      <FiMail size={12} className="text-[#ef9c44]" />
+                      Kirim Email Status
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-medium border ${
+                        STATUS_PILL_STYLE[activeApplicant.status] ||
+                        'bg-white/10 text-white/75 border-white/20'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          STATUS_DOT_STYLE[activeApplicant.status] || 'bg-white/60'
+                        }`}
+                      />
+                      {activeApplicant.status}
+                    </span>
+                  </div>
+
+                  <p className="text-[11px] text-white/65 leading-relaxed">
+                    {!activeApplicant.applicantEmail
+                      ? 'Alamat email pelamar belum tersedia untuk dikirim.'
+                      : isEmailSupportedStatus
+                        ? EMAIL_STATUS_HINT[activeApplicant.status]
+                        : 'Pilih status Wawancara, Diterima, atau Ditolak terlebih dahulu agar dapat mengirim email.'}
+                  </p>
+
+                  <button
+                    type="button"
+                    onClick={handleSendEmail}
+                    disabled={!canSendEmail}
+                    className="btn-orange w-full py-2.5 px-3 rounded-full text-xs font-semibold text-white inline-flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                  >
+                    {isEmailSending ? (
+                      <span className="w-3.5 h-3.5 rounded-full border-2 border-white/30 border-t-white animate-spin" />
+                    ) : (
+                      <FiSend size={12} />
+                    )}
+                    {isEmailSending
+                      ? 'Mengirim Email…'
+                      : isEmailSupportedStatus
+                        ? `Kirim Email (${activeApplicant.status})`
+                        : 'Kirim Email'}
+                  </button>
+
+                  {activeEmailSent && !activeEmailError && (
+                    <p className="text-[10.5px] text-[#9be276] inline-flex items-center gap-1.5 leading-snug">
+                      <FiCheckCircle size={11} className="shrink-0" />
+                      <span>
+                        Email {activeEmailSent.status} terkirim
+                        {activeEmailSent.to ? ` ke ${activeEmailSent.to}` : ''}
+                        {activeEmailSent.isTestingRedirect ? ' (mode testing)' : ''} pukul{' '}
+                        {activeEmailSent.time}
+                      </span>
+                    </p>
+                  )}
+
+                  {activeEmailError && (
+                    <p
+                      role="alert"
+                      className="text-[10.5px] text-rose-200 bg-rose-500/15 border border-rose-400/30 rounded-xl px-2.5 py-1.5 leading-snug"
+                    >
+                      {activeEmailError}
+                    </p>
                   )}
                 </div>
               </div>

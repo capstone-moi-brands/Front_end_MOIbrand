@@ -26,6 +26,7 @@ import {
   normalizeJobList,
   rescreenApplication,
 } from '../services/api';
+import { getDefaultHrdNoteForStatus } from '../services/statusMap';
 import HRDSidebar from './hrd/HRDSidebar';
 import HRDOverviewTab from './hrd/HRDOverviewTab';
 import HRDVacanciesTab from './hrd/HRDVacanciesTab';
@@ -87,6 +88,7 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
   // (dipakai untuk menonaktifkan tombol & menampilkan spinner).
   const [statusSavingId, setStatusSavingId] = useState(null);
   const [noteSavingId, setNoteSavingId] = useState(null);
+  const [emailSendingId, setEmailSendingId] = useState(null);
   const noticeTimerRef = useRef(null);
   const deleteErrorTimerRef = useRef(null);
   const actionErrorTimerRef = useRef(null);
@@ -486,12 +488,17 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     // Tidak ada perubahan nyata → tidak perlu memanggil backend.
     if (prevStatus === nextStatus) return;
 
-    // Simpan perubahan tahap seleksi ke DATABASE lebih dulu (bukan hanya state
-    // lokal / localStorage). applicationsApi memetakan label UI ("Diterima")
-    // menjadi enum backend ("ACCEPTED") sebelum mengirim PATCH.
+    // Simpan perubahan tahap seleksi + pesan otomatis sesuai status ke DATABASE
+    // lebih dulu (bukan hanya state lokal / localStorage).
+    const autoHrMessage = getDefaultHrdNoteForStatus(nextStatus);
     setStatusSavingId(appId);
+    let updatedPayload = null;
     try {
-      await applicationsApi.updateStatus(appId, nextStatus);
+      updatedPayload = await applicationsApi.updateStatus(
+        appId,
+        nextStatus,
+        autoHrMessage
+      );
     } catch (err) {
       showActionError(
         `Gagal menyimpan status "${nextStatus}" ke server: ${
@@ -503,15 +510,24 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     }
     setStatusSavingId(null);
 
+    const syncedHrNote =
+      updatedPayload?.application?.hrMessage ||
+      updatedPayload?.application?.hrNote ||
+      autoHrMessage ||
+      targetApp.hrdNote ||
+      '';
+
     const nowLabel = new Date().toLocaleTimeString('id-ID', {
       hour: '2-digit',
       minute: '2-digit',
     });
 
-    // Server sudah menyimpan: perbarui state lokal agar UI langsung konsisten.
+    // Server sudah menyimpan: perbarui state lokal agar status & pesan HRD langsung konsisten.
     setApplications((prev) => {
       const next = prev.map((a) =>
-        a.id === appId ? { ...a, status: nextStatus, hrdUpdatedAt: nowLabel } : a
+        a.id === appId
+          ? { ...a, status: nextStatus, hrdNote: syncedHrNote, hrdUpdatedAt: nowLabel }
+          : a
       );
       prevAppCountRef.current = next.length;
       saveApplications(next);
@@ -586,6 +602,30 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
     });
 
     showSavedNotice(`Info terkirim ke ${targetApp.applicantName}`);
+  };
+
+  // Mengirim email pemberitahuan ke pelamar melalui backend (Resend) sesuai
+  // status keputusan HRD yang sedang aktif (Wawancara / Diterima / Ditolak).
+  const handleSendApplicantEmail = async (appId) => {
+    const targetApp = applications.find((a) => a.id === appId);
+    if (!targetApp) return null;
+
+    setEmailSendingId(appId);
+    try {
+      const result = await applicationsApi.sendEmail(appId);
+      showSavedNotice(
+        result?.message ||
+          `Email status "${targetApp.status}" terkirim ke ${targetApp.applicantEmail || targetApp.applicantName}`
+      );
+      return result;
+    } catch (err) {
+      const errMsg =
+        err?.message || 'Gagal mengirim email ke pelamar melalui Resend.';
+      showActionError(errMsg);
+      throw err;
+    } finally {
+      setEmailSendingId((prev) => (prev === appId ? null : prev));
+    }
   };
 
   // Hitung ulang (re-screen) hasil screening AI untuk satu pelamar lewat
@@ -873,8 +913,10 @@ function HRDDashboardPage({ user, onBackHome, onOpenApplicantPortal, onSignOut }
                 onSelectApplicant={setSelectedApplicantId}
                 onStatusChange={handleStatusChange}
                 onSendApplicantNote={handleSendApplicantNote}
+                onSendApplicantEmail={handleSendApplicantEmail}
                 statusSavingId={statusSavingId}
                 noteSavingId={noteSavingId}
+                emailSendingId={emailSendingId}
                 onRescreenApplicant={handleRescreenApplicant}
                 onJumpToVacancy={(roleTitle) => {
                   setActiveTab('vacancies');
